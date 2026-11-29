@@ -1216,7 +1216,12 @@ def build_standalone_html(spec: Dict[str, object], title: str = "Clumsy Doodle")
 """
 
 
-def build_embed_snippet(spec: Dict[str, object], canvas_id: str = "clumsy-doodle", include_runtime: bool = True) -> str:
+def build_embed_snippet(
+    spec: Dict[str, object],
+    canvas_id: str = "clumsy-doodle",
+    include_runtime: bool = True,
+    declarative: bool = False,
+) -> str:
     style = resolve_style(spec)
     default_dim = 440 if style["fidelity"] == "sketch" else 240
     w = int(spec.get("width", default_dim))
@@ -1225,6 +1230,17 @@ def build_embed_snippet(spec: Dict[str, object], canvas_id: str = "clumsy-doodle
     safe_id = html_mod.escape(canvas_id, quote=True)
     spec_json = json.dumps(spec, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     runtime_tag = f"<script>\n{JS_RUNTIME_SOURCE}\n</script>\n" if include_runtime else ""
+    if declarative:
+        spec_id = f"{canvas_id}-spec"
+        safe_spec_id = html_mod.escape(spec_id, quote=True)
+        mount_tag = "<script>window.ClumsyDoodle.mountAll();</script>\n" if include_runtime else ""
+        return (
+            f'<script id="{safe_spec_id}" type="application/json">{spec_json}</script>\n'
+            f'<canvas id="{safe_id}" data-doodle-spec="#{safe_spec_id}" width="{w}" height="{h}" '
+            f'style="display:block;max-width:100%;height:auto;{pixel_style}"></canvas>\n'
+            f'{runtime_tag}'
+            f'{mount_tag}'
+        )
     return (
         f'<canvas id="{safe_id}" width="{w}" height="{h}" '
         f'style="display:block;max-width:100%;height:auto;{pixel_style}"></canvas>\n'
@@ -1238,9 +1254,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         description="Render a clumsy MS Paint, crayon, or pencil-sketch doodle JSON spec to PNG / HTML / embeddable JS (zero dependencies)."
     )
     parser.add_argument("spec", nargs="?", help="Path to JSON spec file, or '-' to read from stdin (optional when using --runtime-js alone).")
-    parser.add_argument("-o", "--output", help="Output PNG file path.")
+    parser.add_argument("--spec", "--in", dest="spec_opt", help="Alias for the positional spec path (accepts file path or '-').")
+    parser.add_argument("-o", "--output", "--out", dest="output", help="Output PNG file path.")
     parser.add_argument("--html", help="Optional standalone interactive HTML output path.")
     parser.add_argument("--embed", help="Optional chromeless embeddable HTML snippet path (ideal for cards/articles).")
+    parser.add_argument("--declarative", action="store_true", help="With --embed, emit a <script type=application/json> + <canvas data-doodle-spec=...> pair for ClumsyDoodle.mountAll().")
     parser.add_argument("--runtime-js", help="Optional path to write the reusable browser JS runtime (window.ClumsyDoodle).")
     parser.add_argument("--canvas-id", default="clumsy-doodle", help="Canvas DOM id used by --embed.")
     parser.add_argument("--no-runtime", action="store_true", help="Omit inline runtime in --embed (use when sharing one --runtime-js across multiple canvases).")
@@ -1265,10 +1283,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not (args.output or args.html or args.embed):
         return 0
 
-    if not args.spec:
-        parser.error("A spec path (or '-') is required for -o/--output, --html, or --embed.")
+    if args.spec and args.spec_opt and args.spec != args.spec_opt:
+        parser.error("Provide spec either as a positional argument or via --spec/--in, not both with different paths.")
+    spec_source = args.spec or args.spec_opt
+    if not spec_source:
+        parser.error("A spec path (or '-') is required for -o/--output, --html, or --embed (positional or --spec/--in).")
 
-    raw_text = sys.stdin.read() if args.spec == "-" else Path(args.spec).read_text(encoding="utf-8")
+    raw_text = sys.stdin.read() if spec_source == "-" else Path(spec_source).read_text(encoding="utf-8")
     spec = json.loads(raw_text)
     if args.preset is not None:
         spec["preset"] = args.preset
@@ -1321,7 +1342,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         embed_path = Path(args.embed)
         embed_path.parent.mkdir(parents=True, exist_ok=True)
         embed_path.write_text(
-            build_embed_snippet(spec, canvas_id=args.canvas_id, include_runtime=not args.no_runtime),
+            build_embed_snippet(
+                spec,
+                canvas_id=args.canvas_id,
+                include_runtime=not args.no_runtime,
+                declarative=args.declarative,
+            ),
             encoding="utf-8",
         )
         print(f"Wrote embed snippet: {embed_path}")

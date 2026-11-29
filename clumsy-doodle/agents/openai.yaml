@@ -1,5 +1,6 @@
----
 interface:
   display_name: "Clumsy Doodle"
-  short_description: "Procedural MS Paint and toddler-crayon doodle renderer"
-  default_prompt: "Use $clumsy-doodle to draw a clumsy MS Paint doodle PNG from this idea or photo."
+  short_description: "Procedural MS Paint, crayon, and pencil-sketch doodle renderer"
+  default_prompt: "Use $clumsy-doodle to draw a clumsy MS Paint doodle, transparent character sticker, or pencil sketch from this idea or photo."
+policy:
+  allow_implicit_invocation: false

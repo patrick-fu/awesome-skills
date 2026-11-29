@@ -1,0 +1,6 @@
+interface:
+  display_name: "Be Ambitious"
+  short_description: "Deepen tasks with ambitious, verifiable targets"
+  default_prompt: "Use $be-ambitious to rewrite this task with a stronger proof bar."
+policy:
+  allow_implicit_invocation: false

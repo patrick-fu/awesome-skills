@@ -2,7 +2,11 @@
 
 Every doodle is a plain JSON object rendered by `scripts/render_doodle.py` into
 a crisp PNG (RGB8 or RGBA8), a standalone interactive HTML5 Canvas, a chromeless
-`--embed` snippet, or via the reusable `--runtime-js` browser library.
+`--embed` snippet (imperative or `--declarative`), or via the reusable
+`--runtime-js` browser library (`window.ClumsyDoodle`, ~18.6 KB uncompressed).
+
+CLI shorthand: positional `spec.json` and `-o out.png` are standard; `--spec` /
+`--in` (for `spec`) and `--out` (for `-o`) are also accepted as aliases.
 
 ## Top-Level Fields
 
@@ -22,8 +26,8 @@ a crisp PNG (RGB8 or RGBA8), a standalone interactive HTML5 Canvas, a chromeless
 - `width`, `height`: internal canvas grid. Defaults to `240×240` for `toddler` /
   `clumsy`, and `440×340` (or `440×440`) for `sketch`. For recognizable
   embedded character stickers, keep the internal grid at **`180–260px`** and
-  scale display size with CSS; grids below `160px` trigger automatic jitter/slop
-  tempering (disable with `"rawScale": true`).
+  scale display size with CSS/SVG; grids below `160px` trigger automatic
+  jitter/slop tempering (disable with `"rawScale": true`).
 - `scale`: PNG integer upscale factor. Defaults to `4` when `width < 400`, or
   `2` when `width >= 400`.
 - `fidelity`: `"toddler"` | `"clumsy"` (default) | `"sketch"`.
@@ -49,7 +53,7 @@ Ops execute in strict array order (back-to-front painter's algorithm).
 
 ### 1. Solid Bases, Fills & Pencil Hatching
 - **`solidRoundRect`**: `{ "op": "solidRoundRect", "x": 46, "y": 18, "w": 196, "h": 292, "r": 26, "color": "#ffffff", "alpha": 1.0 }`
-  - Clean flat opaque/tinted base under hand-drawn outlines (ideal for phone screens, macOS window bars, chat bubbles, buttons).
+  - Clean flat opaque/tinted base under hand-drawn outlines (ideal for phone screens, window bars, chat bubbles, buttons).
 - **`solidEllipse`**: `{ "op": "solidEllipse", "cx": 76, "cy": 88, "rx": 28, "ry": 29, "color": "#ffe4c4", "alpha": 1.0 }`
   - Opaque elliptical base — essential on transparent stickers for faces, eye whites (`#ffffff`), plates, and hats before layering `fillEllipse` scribbles and black outlines.
 - **`solidPoly`**: `{ "op": "solidPoly", "points": [[46,118],[108,118],[116,186],[38,186]], "color": "#ffffff", "alpha": 1.0 }`
@@ -75,16 +79,84 @@ Ops execute in strict array order (back-to-front painter's algorithm).
 - **`bubble`**: `{ "op": "bubble", "x": 140, "y": 16, "w": 84, "h": 34, "tail": [132, 62], "text": "IT'S FINE", "fill": "#e8f5e9", "color": "#237a4b" }`
   - Automatically lays an opaque base fill when `"bg": "transparent"` is active so bubbles stay readable over colored backgrounds.
 
-## Recipes
+## Delivery Recipes
 
-### Transparent MS Paint Character Sticker (`neat-rough + mspaint + transparent`)
+### 1. Transparent MS Paint Character Sticker (`neat-rough + mspaint + transparent`)
 See `assets/examples/chef-sticker-transparent.json`:
 1. Set `"width": 200–260`, `"height": 170–220`, `"preset": "neat-rough"`, `"medium": "mspaint"`, `"bg": "transparent"`.
 2. Lay opaque bases first (`solidPoly` for body/apron, `solidEllipse` for head, `#ffffff` eye whites, and hat) so inner whites stay 100% solid on any card background.
 3. Layer `fillEllipse` / `fillPoly` jagged MS Paint coloring on top of key zones for authentic mouse-scribble texture, then draw `2.2–2.8px` shaky outlines and googly eyes.
-4. Embed in an HTML page with `--embed` (single sticker) or `--runtime-js` + `window.ClumsyDoodle.render(canvas, spec)` / `window.ClumsyDoodle.mountAll()` (multiple stickers sharing one ~6 KB runtime).
+4. Quick RGBA integrity check (verifies PNG color type `6`, outer corner `alpha=0`, and interior white `alpha=255` with zero third-party deps):
+   ```bash
+   python3 -c 'import struct,zlib,sys; b=open(sys.argv[1],"rb").read(); w,h,_,ct=struct.unpack("!IIBB",b[16:26]); assert ct==6; p=8; d=bytearray()
+   while p<len(b):
+     n=struct.unpack("!I",b[p:p+4])[0]; d+=b[p+8:p+8+n] if b[p+4:p+8]==b"IDAT" else b""; p+=12+n
+   raw=zlib.decompress(bytes(d)); s=w*4+1; px=lambda x,y:tuple(raw[y*s+1+x*4:y*s+5+x*4]); print("corner=",px(2,2),"white_px=",sum(raw[y*s+1+x*4:y*s+5+x*4]==b"\xff\xff\xff\xff" for y in range(h) for x in range(w)))' sticker.png
+   ```
 
-### Mixed-Precision UI Recipe (`sketch + pencil + accent`)
+### 2. No-JS Static SVG / Confluence / Markdown Composite (with CJK Text)
+For platforms that strip `<script>` (such as Confluence attachments, GitHub
+READMEs, or static docs), keep the character PNG text-free and let an outer
+self-contained `<svg>` render CJK titles, arrows, and cards:
+
+```bash
+python3 scripts/render_doodle.py chef.json --transparent --scale 2 -o chef.png
+```
+
+Then embed the base64 PNG inside your static SVG (keep `image-rendering: pixelated` and size outer SVG typography so it remains `>= 11–12px` equivalent when shrunk to a `390px` phone screen):
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340">
+  <rect width="880" height="340" rx="14" fill="#faf7f0" stroke="#222" stroke-width="2" />
+  <!-- Crisp outer CJK headline & diagram structure -->
+  <text x="36" y="54" font-size="24" font-weight="700" fill="#1d1b18"
+        font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
+    角色参与画面，而不是贴在右上角当角标
+  </text>
+  <!-- Pixel-crisp transparent MS Paint sticker (no JS required) -->
+  <image x="580" y="76" width="220" height="200"
+         href="data:image/png;base64,REPLACE_WITH_BASE64_OF_CHEF_PNG"
+         style="image-rendering: pixelated; image-rendering: crisp-edges;" />
+</svg>
+```
+
+Note on portable CJK fonts in static SVG: if target machines lack your preferred
+handwritten/editorial CJK font, either stick to reliable system font stacks
+(`"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`) or subset
+only the rendered glyphs into an inline `@font-face` WOFF2 (check final SVG byte
+budget before upload).
+
+### 3. Multi-Canvas HTML Pages (Two Exact Integration Patterns)
+Export the shared runtime once (~18.6 KB uncompressed):
+```bash
+python3 scripts/render_doodle.py --runtime-js clumsy-doodle-runtime.js
+```
+
+**Pattern A — Imperative (`--embed --no-runtime`)**: load the runtime **before**
+the snippets (each snippet calls `window.ClumsyDoodle.render(...)` immediately):
+```bash
+python3 scripts/render_doodle.py chef.json --transparent --embed chef.html --no-runtime --canvas-id chefCanvas
+python3 scripts/render_doodle.py bot.json  --transparent --embed bot.html  --no-runtime --canvas-id botCanvas
+```
+```html
+<script src="clumsy-doodle-runtime.js"></script>
+<!-- paste contents of chef.html and bot.html below -->
+```
+
+**Pattern B — Declarative (`--embed --declarative --no-runtime`)**: place
+`<script type="application/json">` + `<canvas data-doodle-spec="#id-spec">`
+anywhere in the DOM, then load the runtime and mount all canvases once:
+```bash
+python3 scripts/render_doodle.py chef.json --transparent --embed chef-decl.html --declarative --no-runtime --canvas-id chefCanvas
+python3 scripts/render_doodle.py bot.json  --transparent --embed bot-decl.html  --declarative --no-runtime --canvas-id botCanvas
+```
+```html
+<!-- paste contents of chef-decl.html and bot-decl.html anywhere in <body> -->
+<script src="clumsy-doodle-runtime.js"></script>
+<script>window.ClumsyDoodle.mountAll();</script>
+```
+
+### 4. Mixed-Precision UI Recipe (`sketch + pencil + accent`)
 When illustrating a phone screen or desktop window alongside a funny character:
 1. Cast a light `hatchRect` drop shadow behind the device/window (`alpha: 0.4`, `angle: -0.7`).
 2. Draw clean paper/white interiors with `solidRoundRect`, then frame them with `roundRect` (`jitterScale: 0.55–0.75`).

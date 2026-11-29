@@ -2,10 +2,11 @@
 name: clumsy-doodle
 description: >-
   Zero-dependency procedural MS Paint, toddler-crayon, and pencil-sketch doodle
-  renderer (no image model). Use when drawing clumsy, scribbly illustrations,
-  transparent character stickers, memes, photo-to-doodle redraws, or
-  semi-realistic hand-drawn phone/window UI sketches (小孩丑画风, 手残涂鸦,
-  铅笔速写, Scribblification) as PNG, standalone HTML, or embeddable HTML/JS.
+  renderer (no image model). Trigger when explicitly requested for clumsy
+  illustrations, transparent character stickers, memes, photo-to-doodle
+  redraws, or hand-drawn UI sketches (小孩丑画风, 手残涂鸦, 铅笔速写,
+  Scribblification) as PNG, static SVG embeds, HTML, or embeddable JS.
+disable-model-invocation: true
 ---
 
 # Clumsy Doodle
@@ -29,66 +30,89 @@ chaos to readable hand-drawn UI/device mockups:
 | `--medium` | `mspaint` (default) · `pencil` · `crayon` | Brush texture & paper (hard white pixels, graphite paper + hatching, warm grainy wax crayon) |
 | `--color` | `full` (default) · `accent` · `mono` | Full color, monochrome graphite + `accent: true` highlights only, or pure grayscale |
 
-Rule of thumb for dialing:
-- **UI / readable text**: Scenes containing phone frames, desktop windows,
-  buttons, or small labels default to `--fidelity sketch` (e.g. `440×340` with
-  `roundRect`, `solidRoundRect`, and `hatchRect`). Give surrounding characters
-  or joke annotations `jitterScale: 1.8` for mixed-precision comedic contrast.
-- **Standalone memes / portraits / pets**: Use `clumsy + mspaint` (default) or
-  `toddler` for maximum naive charm.
-- **Embedded character stickers inside clean cards/articles**: Use
-  `preset: "neat-rough"` + `medium: "mspaint"` + `bg: "transparent"` on a
-  `180–260px` internal grid (`25–45 ops`) so the figure stays unmistakable while
-  keeping authentic MS Paint jagged pixel soul.
+Rule of thumb for dialing & mixing mediums by content:
+- **UI / structural diagrams / readable text**: Default to `--fidelity sketch --medium pencil` (e.g. `440×340` with `roundRect`, `solidRoundRect`, and `hatchRect`). Give surrounding characters or joke callouts `jitterScale: 1.8` for mixed-precision comedic contrast.
+- **Moody / comic scenes**: Use `crayon` (`--medium crayon`) for warm, grainy, playful scene sketches.
+- **Punchy character reactions / memes / portraits / pets**: Use `clumsy + mspaint` (default) or `toddler` for maximum naive charm.
+- **Embedded transparent character stickers**: Use `preset: "neat-rough"` + `medium: "mspaint"` + `bg: "transparent"` on a `180–260px` internal grid (`25–45 ops`) so the figure stays unmistakable while keeping authentic MS Paint jagged pixel soul.
+- **Mix styles across a document by content role** when appropriate (e.g., pencil for architecture, crayon for pain-point comics, MS Paint for character reactions) instead of forcing every figure into one narrow look.
 
 Shortcut `--preset` names remain supported: `clumsy`, `messy`, `crayon`,
 `cursed`, `neat-rough`, `pencil-sketch` (`sketch + pencil + accent`).
 
-## Sticker Mode & Composite Article Diagrams
+## Sticker Mode, Anti-Templating & Delivery Platforms
 
-When combining doodles with structured diagrams, editorial cards, or rich HTML
-documents (such as Feishu/blog embeds):
+When combining doodles with structured diagrams, technical docs, slides, or
+explainer videos:
 
-1. **Separate structure from comedy**: Keep multi-column architecture, labels,
-   and connectors in clean static HTML/SVG layout. Reserve `clumsy-doodle` for
-   **single-focus character/prop gag stickers** rather than stuffing a dense
-   multi-column diagram into one shaky pixel canvas.
-2. **Use native transparency — never strip white pixels**: Set
-   `"bg": "transparent"` (or pass `--transparent`). Both RGBA8 PNG and HTML5
-   Canvas preserve interior pure `#ffffff` (eye whites, chef hats, shirts,
-   pillows, speech bubbles) 100% opaque. Never hack global white-removal
-   (`r > 246 && g > 246 && b > 246`), which punches holes inside characters.
+1. **Separate structure from comedy — and never treat characters as corner badges**:
+   - Keep multi-column architecture, arrows, and Chinese/Unicode labels in clean
+     static HTML/SVG layout, and reserve `clumsy-doodle` for focused character
+     or prop art.
+   - **Characters MUST participate in the scene's action/narrative** (pointing,
+     pulling cables, holding props, blocking a wall, reacting to a chart).
+     **NEVER** stamp a tiny transparent character mechanically into the
+     top-right corner of every card like a repetitive watermark.
+   - **Shared visual grammar ≠ cloned layout template**: Across a multi-figure
+     article or handbook, keep brush texture and palette cohesive, but **design
+     every figure's composition from scratch for its specific content**.
+2. **Use native transparency — never strip white pixels**:
+   - Set `"bg": "transparent"` (or pass `--transparent`). Both RGBA8 PNG and
+     HTML5 Canvas preserve interior pure `#ffffff` (eye whites, chef hats,
+     shirts, pillows, speech bubbles) 100% opaque.
+   - Never hack global white-removal (`r > 246 && g > 246 && b > 246`), which
+     punches transparent holes inside characters.
 3. **Character canvas floor & opaque base layering**:
    - Keep character sticker internal grids at **`180–260px`** (shrink visually
-     with CSS `width` + `image-rendering: pixelated`). Tiny grids (`~110px`)
+     with CSS/SVG `width` + `image-rendering: pixelated`). Tiny grids (`~110px`)
      magnify absolute pixel jitter and collapse faces into noise.
    - Author **`25–45 ops`** per character with clear silhouette, asymmetric eyes,
      hands/posture, and one unmistakable prop.
    - Lay opaque bases first (`solidEllipse`, `solidPoly`, `solidRoundRect`),
      then layer jagged `fill*` coloring and shaky outlines on top so facial
      features never look muddy.
-4. **Reuse the built-in JS runtime**: Use `--embed` (chromeless snippet) or
-   `--runtime-js` (shared `window.ClumsyDoodle` runtime across multiple
-   canvases via `ClumsyDoodle.mountAll()`) instead of hand-coding custom canvas
-   renderers inside every HTML file.
+4. **Pick the right delivery path for the host platform**:
+   - **No-JS static platforms (Confluence, Markdown, static SVG attachments)**:
+     Render transparent stickers as RGBA8 PNG (`--transparent -o sticker.png`)
+     and embed them inside an outer static SVG/HTML diagram (`<image>` with
+     `image-rendering: pixelated`) while the outer SVG renders crisp CJK text,
+     arrows, and cards. See `references/dsl.md` for the complete SVG + CJK
+     recipe.
+   - **Interactive HTML pages / embeds**: Use `--embed` / `--embed --declarative`
+     with a single shared `--runtime-js` (`window.ClumsyDoodle`, ~18.6 KB)
+     instead of hand-coding custom canvas renderers inside every HTML file.
+   - **Narrated video / motion explainers**: Export static transparent PNG
+     characters and doodle sticky-note cards (letting spoken narration stay
+     plain/conversational while doodle note cards hold exact specs); drive
+     camera moves, pacing, and captions from the external video timeline.
+   - **Icon / small-target exploration**: Always inspect both the large draft
+     and the actual rendered target pixel size so fine details and grid/ruler
+     accents don't collapse when scaled down.
 
 ## Workflows
 
-### 1. Text / Concept / Sticker / UI Mockup to Doodle
+### 1. Text / Concept / Sticker / Multi-Figure Set
 1. Pick the right mode:
    - Standalone comedic doodle: `clumsy + mspaint` (`240×240`, 15–35 `ops`).
-   - Transparent character sticker for a card/article: `neat-rough + mspaint`
+   - Transparent character sticker for a card/article/SVG: `neat-rough + mspaint`
      with `"bg": "transparent"` (`180–260px`, 25–45 `ops`, see
      `assets/examples/chef-sticker-transparent.json`).
    - Readable UI/device sketch: `sketch + pencil + accent` (`440×340`, 35–80 `ops`).
 2. Author the JSON spec following `references/dsl.md`, layering back-to-front:
    **shadows/background → solid bases (`solid*`) → scribble fills/hatching → outlines → eyes/labels/accents**.
-3. **Single-benchmark rule for batches (≥3 illustrations)**: Before generating a
-   full multi-figure set or changing art direction, render and preview **1–2
-   benchmark samples** first to confirm recognizability, MS Paint charm, and
-   motion restraint; only batch-produce after alignment.
+3. **Benchmark-first workflow for multi-figure sets (≥3 illustrations)**:
+   - When the user wants to explore style direction first, render **the same
+     subject in 2–4 distinct styles** side-by-side so they can pick the vibe.
+   - Before batch-producing a full set, render and preview **at least 2
+     benchmark samples with distinct compositions** (e.g., 1 process/structure
+     diagram + 1 contrast/reaction comic) so the user confirms both style AND
+     non-templated layout variety.
+   - **Persist approved benchmark assets** (JSON spec, rendered PNG, and
+     composite preview) in a stable task directory before fanning out parallel
+     workers so every branch references the exact same proportions, stroke
+     weights, and palette instead of drifting from text-only descriptions.
 4. Render with `scripts/render_doodle.py` and visually inspect the actual output
-   before delivering.
+   at target display width before delivering.
 
 ### 2. Photo to Doodle (Multimodal Vision + Procedural Brush)
 1. Read `references/photo-to-doodle.md` first.
@@ -103,7 +127,7 @@ documents (such as Feishu/blog embeds):
 
 ## Critique & Tuning Guardrails (Never Over-Correct Away from the Soul)
 
-- **User says "too ugly / unrecognizable" (`过丑 / 看不出人样`)**:
+- **User says "too ugly / too abstract / unrecognizable" (`过丑 / 看不出人样 / 太抽象`)**:
   - **NEVER** abandon `mspaint` to switch to clean smooth vector `<svg>`
     illustrations or an image-generation model — that over-corrects and kills
     the skill's soul.
@@ -111,17 +135,25 @@ documents (such as Feishu/blog embeds):
     **`200–260px`**, shift to `preset: "neat-rough"` (preserves jagged pixels
     and playful slop without scrambling anatomy), lay opaque `solidEllipse` /
     `solidPoly` bases under white/skin areas, and complete `25–45 ops` of clear
-    anatomy, eyes, and props.
+    anatomy, recognizable human/robot silhouettes, eyes, and props.
+- **User says "repetitive / templated / corner stamp" (`千篇一律 / 套模板 / 全贴右上角`)**:
+  - **DO**: Keep the approved stroke/palette, throw away the repeated layout
+    skeleton, and redesign each figure's spatial structure around its specific
+    story with characters actively interacting inside the scene.
 - **User says "too messy / too much animation" (`太乱 / 动太多`)**:
-  - **NEVER** animate the whole doodle with rapid seed-reroll "line boil"
-    timers (`setInterval`) or auto-cycling multi-scene hard cuts.
-  - **DO**: Keep the doodle canvas **100% static** and limit motion to 1–2
-    peripheral elements using slow, calm CSS micro-motion (`4s–7s` dashed flow,
-    gentle steam rise, slow `Zzz` float).
+  - **NEVER** animate the doodle with rapid seed-reroll "line boil" timers
+    (`setInterval`), auto-cycling multi-scene hard cuts, or **idle bobbing /
+    breathing loops on static text bubbles or badges**.
+  - **DO**: Keep the doodle canvas, speech bubbles, and static icons **100%
+    static**; limit slow CSS/SMIL micro-motion (`4s–7s`) strictly to 1–2
+    peripheral elements expressing real flow or physical motion (dashed flow
+    arrows, rising steam/smoke, floating `Zzz`, path draw).
 
 ## Rendering CLI (Zero Third-Party Dependencies)
 
 Requires only `python3` (standard library: `zlib`, `struct`, `json`, `math`, `html`).
+Positional `spec.json` and `-o out.png` are preferred; `--spec` / `--in` and
+`--out` aliases are also accepted.
 
 ```bash
 # Default comedic MS Paint PNG (4x nearest-neighbor -> 960x960 RGB)
@@ -136,35 +168,42 @@ python3 scripts/render_doodle.py spec.json -o out.png --fidelity sketch --medium
 # Standalone interactive HTML canvas (full Unicode/CJK text + reroll + PNG download)
 python3 scripts/render_doodle.py spec.json -o out.png --html out.html
 
-# Chromeless embeddable HTML snippet (ready for article cards / HTML5 blocks)
-python3 scripts/render_doodle.py spec.json --transparent --embed sticker-snippet.html --canvas-id chefCanvas
+# Chromeless embeddable HTML snippet (immediate render or declarative mountAll)
+python3 scripts/render_doodle.py spec.json --transparent --embed sticker.html --canvas-id chefCanvas
+python3 scripts/render_doodle.py spec.json --transparent --embed sticker.html --declarative --no-runtime --canvas-id chefCanvas
 
-# Export reusable JS runtime once for multi-sticker pages (window.ClumsyDoodle)
+# Export reusable JS runtime once for multi-sticker pages (window.ClumsyDoodle, ~18.6 KB)
 python3 scripts/render_doodle.py --runtime-js clumsy-doodle-runtime.js
 ```
 
 Note on text labels:
 - PNG mode uses a built-in zero-dependency 5×7 pixel bitmap font for ASCII
   English, numbers, and punctuation (`LOOP!!`, `ERR 500`, `IT'S FINE`).
-- When Chinese/Unicode text is needed inside the drawing, emit `--html` or
-  `--embed` (native browser Canvas renders all CJK characters cleanly).
+- For Chinese/Unicode text inside drawings, either emit `--html` / `--embed`
+  (native browser Canvas renders CJK cleanly) or keep the PNG sticker text-free
+  / minimal-word and let the outer HTML/SVG layer render CJK labels.
 
 ## Self-Check Before Delivering
 
-- **Readability**: Can you recognize the subject, facial expression, UI text, or
-  joke in under 1 second?
+- **Readability at real size**: Can you recognize the subject, facial expression,
+  props, and text in under 1 second at the **actual rendered container width**
+  (including **`390px` mobile width** for articles/docs and target pixel size for
+  icons)? Keep in-canvas text to 2–6 short words and move longer prose outside.
 - **Soul preserved**: For MS Paint requests, do jagged pixels, slight asymmetry,
   and playful hand-drawn charm remain visible (not over-smoothed into clean SVG)?
-- **Transparency integrity**: On transparent stickers, are interior white areas
-  (eyes, hats, shirts, bubbles) 100% solid opaque with clean transparent edges?
-- **Visual verification**: Did you inspect the actual rendered PNG/HTML output
-  before showing it to the user?
+- **Non-templated composition**: In a multi-figure set, does each figure have a
+  distinct layout with characters acting inside the scene (not corner stamps)?
+- **Transparency integrity**: On transparent stickers, are outer corners `alpha=0`
+  while interior white areas (eyes, hats, shirts, bubbles) remain `alpha=255`?
+- **Visual verification**: Did you inspect the actual rendered PNG/SVG/HTML
+  output before showing it to the user?
 
 ## Where Things Live
 
 - `scripts/render_doodle.py` — self-contained Python 3 stdlib PNG (RGB8/RGBA8),
-  HTML, chromeless `--embed`, and `--runtime-js` renderer.
-- `references/dsl.md` — full JSON schema, 16 drawing ops, dials, and recipes.
+  HTML, chromeless `--embed` (`--declarative`), and `--runtime-js` renderer.
+- `references/dsl.md` — full JSON schema, 16 drawing ops, dials, and delivery
+  recipes (static SVG + RGBA PNG, multi-canvas HTML, mixed-precision UI).
 - `references/photo-to-doodle.md` — multimodal anchor distillation and critique loop.
 - `assets/examples/` — runnable JSON specimens (`sam-helicopter.json`,
   `db-on-fire.json`, `toddler-cat.json`, `agent-loop-zh.json`,

@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import copy
 import hashlib
+from itertools import groupby
 import json
 import math
 import os
@@ -22,7 +23,9 @@ import unicodedata
 import uuid
 
 import manage_runtime
-from motion_explainer import media_info, read_storyboard, validate_visual, validate_word_times, write_json
+from motion_explainer import (
+    media_info, pronunciation_spans, read_storyboard, validate_visual, validate_word_times, write_json,
+)
 import volcengine_tts
 
 
@@ -76,6 +79,14 @@ def default_instruction_for(language: str) -> str:
     return volcengine_tts.default_instruction_for_language(language)
 
 
+def punctuation_boundary(text, start, end):
+    for index in range(start, end):
+        char = text[index]
+        if char in "“‘（([<{〈《「『【" or unicodedata.category(char).startswith("S"):
+            return index
+    return end
+
+
 def align_words(text, words):
     validate_word_times(words, "speech")
     usable = [word for word in words if normalized(word["text"])]
@@ -89,17 +100,63 @@ def align_words(text, words):
         offset += count
         raw_end = positions[offset] if offset < len(positions) else len(text)
         if offset < len(positions):
-            for index in range(positions[offset - 1] + 1, raw_end):
-                char = text[index]
-                if char in "“‘（([<{〈《「『【" or unicodedata.category(char).startswith("S"):
-                    raw_end = index
-                    break
+            raw_end = punctuation_boundary(text, positions[offset - 1] + 1, raw_end)
         item = {"text": text[raw_start:raw_end], "start": word["start"], "end": word["end"]}
         result.append(item)
         mapping.extend([item] * count)
         raw_start = raw_end
     if not result:
         raise ValueError("Narration has no alignable words")
+    return result, mapping
+
+
+def project_words(spans, words):
+    spoken = "".join(text for _, text in spans)
+    aligned, spoken_mapping = align_words(spoken, words)
+    if all(display == text for display, text in spans):
+        return aligned, spoken_mapping
+
+    result, mapping = [], []
+    offset = 0
+    prefix = ""
+    for display, text in spans:
+        plain = normalized(text)
+        times = spoken_mapping[offset:offset + len(plain)]
+        offset += len(plain)
+        if display == text and result and not prefix:
+            # Leading separators belong to the previous token, as they do in
+            # align_words. Keep opening quotes and symbols on the next token.
+            first_letter = next((i for i, char in enumerate(display) if char.isalnum()), len(display))
+            cut = punctuation_boundary(display, 0, first_letter)
+            result[-1]["text"] += display[:cut]
+            display = text = display[cut:]
+        if not times:
+            prefix += display
+            continue
+        suffix = ""
+        if display != text:
+            item = {"text": display, "start": times[0]["start"], "end": max(w["end"] for w in times)}
+            tokens = [item]
+            display_mapping = [item] * len(normalized(display))
+        else:
+            # A provider token can cross a substitution boundary. Retain its
+            # bounds on each affected span instead of interpolating timestamps.
+            tokens_with_times = []
+            cursor = 0
+            for _, group in groupby(times, key=id):
+                group = list(group)
+                end = cursor + len(group)
+                tokens_with_times.append({**group[0], "text": plain[cursor:end]})
+                cursor = end
+            last_letter = next(i for i in range(len(display) - 1, -1, -1) if display[i].isalnum())
+            cut = punctuation_boundary(display, last_letter + 1, len(display))
+            tokens, display_mapping = align_words(display[:cut], tokens_with_times)
+            suffix = display[cut:]
+        tokens[0]["text"] = prefix + tokens[0]["text"]
+        prefix = suffix
+        result.extend(tokens)
+        mapping.extend(display_mapping)
+    result[-1]["text"] += prefix
     return result, mapping
 
 
@@ -321,6 +378,11 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
                 if resolved_provider == "doubao":
                     request["section_id"] = section_id
 
+            if request["provider"] != "supplied":
+                spoken_narration = "".join(spoken for _, spoken in pronunciation_spans(board, beat))
+                if spoken_narration != request["text"]:
+                    request["spoken_narration"] = spoken_narration
+
             audio = output / f"{name}{supplied.suffix if supplied else '.wav'}"
             timing = output / f"{name}.words.json"
             record = output / f"{name}.request.json"
@@ -387,9 +449,9 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
     # Run provider synthesis for pending generated beats
     if pending_generated:
         if resolved_provider == "doubao":
-            for beat, _, request, audio, timing, record, _, _ in pending_generated:
+            for _, _, request, audio, timing, record, _, _ in pending_generated:
                 volcengine_tts.synthesize(
-                    beat["narration"], board["voice"], audio,
+                    request.get("spoken_narration", request["text"]), board["voice"], audio,
                     instruction=request["instruction"], speed=request["speed"],
                     timestamps=timing, audio_format="wav", section_id=section_id,
                 )
@@ -398,32 +460,35 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
         elif resolved_provider == "qwen3-mlx":
             tts_batch = [
                 {
-                    "text": beat["narration"],
+                    "text": request.get("spoken_narration", request["text"]),
                     "voice": board["voice"],
                     "language": language,
                     "instruction": request["instruction"],
                     "speed": request["speed"],
                     "output": str(audio),
                 }
-                for beat, _, request, audio, _, _, _, _ in pending_generated
+                for _, _, request, audio, _, _, _, _ in pending_generated
             ]
             run_qwen3_mlx_batch(qwen_runtime, "tts", tts_batch)
             align_batch = [
                 {
                     "audio": str(audio),
-                    "text": beat["narration"],
+                    "text": request.get("spoken_narration", request["text"]),
                     "language": language,
                     "timestamps": str(timing),
                 }
-                for beat, _, _, audio, timing, _, _, _ in pending_generated
+                for _, _, request, audio, timing, _, _, _ in pending_generated
             ]
             run_qwen3_mlx_batch(qwen_runtime, "align", align_batch)
             for _, _, request, audio, timing, record, _, _ in pending_generated:
                 synthesized += 1
                 write_json(record, {"request": request, "audio_sha256": digest(audio), "timing_sha256": digest(timing)})
         elif resolved_provider == "edge":
-            for beat, _, request, audio, timing, record, _, _ in pending_generated:
-                run_edge_tts(beat["narration"], board["voice"], language, request["speed"], audio, timing)
+            for _, _, request, audio, timing, record, _, _ in pending_generated:
+                run_edge_tts(
+                    request.get("spoken_narration", request["text"]), board["voice"],
+                    language, request["speed"], audio, timing,
+                )
                 synthesized += 1
                 write_json(record, {"request": request, "audio_sha256": digest(audio), "timing_sha256": digest(timing)})
         else:
@@ -431,8 +496,9 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
 
     if pending_supplied_align:
         align_batch = [
-            {"audio": str(audio), "text": beat["narration"], "language": language, "timestamps": str(timing)}
-            for beat, _, _, audio, timing, _, _, _ in pending_supplied_align
+            {"audio": str(audio), "text": request.get("spoken_narration", request["text"]),
+             "language": language, "timestamps": str(timing)}
+            for _, _, request, audio, timing, _, _, _ in pending_supplied_align
         ]
         run_qwen3_mlx_batch(qwen_runtime, "align", align_batch)
         for _, _, request, audio, timing, record, _, _ in pending_supplied_align:
@@ -440,11 +506,14 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
 
     result = copy.deepcopy(board)
     prepared = [beat for scene in result["scenes"] for beat in scene["beats"]]
-    for target, (beat, _, _, audio, timing, _, _, ranges) in zip(prepared, jobs):
+    for target, (beat, _, request, audio, timing, _, _, ranges) in zip(prepared, jobs):
         data = json.loads(timing.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.get("text") != beat["narration"]:
+        supplied_words = request["provider"] == "supplied"
+        expected = request["text"] if supplied_words else request.get("spoken_narration", request["text"])
+        if not isinstance(data, dict) or data.get("text") != expected:
             raise ValueError(f"{audio.name}: saved narration differs from the input")
-        words, mapping = align_words(beat["narration"], data["words"])
+        spans = [(expected, expected)] if supplied_words else pronunciation_spans(board, beat)
+        words, mapping = project_words(spans, data["words"])
         validate_audio_words(audio, words)
         target.update(audio=audio.name, words=words)
         if "anchors" in beat:

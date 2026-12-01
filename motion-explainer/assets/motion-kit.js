@@ -851,10 +851,84 @@
     };
   }
 
+  const cjkGlyph = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+  const captionOpener = /[“‘（(\[<{〈《「『【\p{S}]/u;
+
+  function captionBreak(nodes, start, end, singleLine) {
+    const candidates = nodes.slice(start, end);
+    const sentenceEnd = /[。！？!?；;][”’」』）)\]]*\s*$|\.\s+$/;
+    let boundary = candidates.findLastIndex((node, index) => {
+      if (sentenceEnd.test(node.textContent)) return true;
+      if (!singleLine) return false;
+      const period = node.textContent.match(/\.[”’」』）)\]]*(\s*)$/);
+      const next = nodes[start + index + 1];
+      return period && (period[1] || !next || /^\s/.test(next.textContent));
+    });
+    if (boundary < 0) {
+      boundary = candidates.findLastIndex(node => /[，,、：:]\s*$/.test(node.textContent));
+    }
+    if (singleLine && boundary >= 0) {
+      while (boundary + 1 < candidates.length && !candidates[boundary + 1].textContent.trim()) {
+        boundary++;
+      }
+    }
+    return boundary < 0 ? end : start + boundary + 1;
+  }
+
+  function untimedCaptionWords(narration, duration, language) {
+    const tokens = [];
+    let pendingPrefix = '';
+    const segmenter = new Intl.Segmenter(language || undefined, { granularity: 'word' });
+    for (const { segment, isWordLike } of segmenter.segment(narration)) {
+      if (isWordLike) {
+        tokens.push({ text: pendingPrefix + segment });
+        pendingPrefix = '';
+      } else if (pendingPrefix || !tokens.length || captionOpener.test(segment)) {
+        pendingPrefix += segment;
+      } else {
+        tokens.at(-1).text += segment;
+      }
+    }
+    if (pendingPrefix) {
+      const last = tokens.at(-1);
+      if (last) last.text += pendingPrefix;
+      else tokens.push({ text: pendingPrefix });
+    }
+    return tokens.map((token, i) => ({ ...token, start: duration * i / tokens.length }));
+  }
+
+  function chapterRanges(storyboard, scenes) {
+    const declared = Array.isArray(storyboard.chapters) ? storyboard.chapters : [];
+    const starts = [];
+    let previousId;
+    for (const scene of scenes) {
+      const field = storyboard.scenes[scene.index].chapter;
+      const id = typeof field === 'string' ? field : field?.id;
+      const explicit = declared.find(chapter => chapter?.id && chapter.sceneId === scene.id);
+      const chapter = explicit || (id && (
+        declared.find(chapter => chapter?.id === id)
+        || { id, label: field?.label ?? id }
+      ));
+      if (chapter && chapter.id !== previousId) {
+        starts.push({ ...chapter, sceneIndex: scene.index, start: scene.start });
+        previousId = chapter.id;
+      }
+    }
+    return starts.map((chapter, i) => ({
+      ...chapter,
+      end: starts[i + 1]?.start ?? scenes.at(-1).end,
+    }));
+  }
+
   function createPlayerShell(config = {}) {
     const stage = resolveNode(config.stage, '#stage');
     const caption = resolveNode(config.caption, '#caption');
     const progressEl = resolveNode(config.progress, '#progress');
+    const chapterBadge = resolveNode(config.chapterBadge);
+    const singleLine = config.captionMode === 'single-line';
+    const maxLineChars = config.maxLineChars ?? 14;
+    const maxLineWords = config.maxLineWords ?? 8;
+    if (caption && singleLine) caption.style.whiteSpace = 'nowrap';
     const auditSelector = config.auditSelector ?? 'h1,.support,.node,.code-line,[data-audit]';
     const titleSelector = config.titleSelector ?? 'h1,[data-title]';
     const requireTitle = config.requireTitle !== false;
@@ -863,9 +937,11 @@
     let storyboard = null;
     let timeline = [];
     let scenes = [];
+    let chapters = [];
     let visualTracks = [];
     let cueTracks = [];
     let captionBeat = -1;
+    let captionWords = [];
     let captionNodes = [];
     let captionPages = [];
     let captionPage = -1;
@@ -880,30 +956,26 @@
       caption.replaceChildren();
       captionPages = [];
       captionPage = -1;
-      if (words?.length) {
-        captionNodes = words.map(word => element('span', 'caption-word', word.text));
+      captionWords = words?.length ? words : singleLine
+        ? untimedCaptionWords(beat.narration, beat.audio_duration ?? beat.end - beat.start, storyboard.language)
+        : [];
+      if (captionWords.length) {
+        captionNodes = captionWords.map(word => element('span', words?.length ? 'caption-word' : '', word.text));
         const limit = parseFloat(getComputedStyle(caption).maxHeight);
         const hasLimit = Number.isFinite(limit) && limit > 0;
         let start = 0;
         captionNodes.forEach((node, i) => {
           caption.append(node);
-          while (hasLimit && i > start && caption.scrollHeight > limit + 1) {
-            const candidates = captionNodes.slice(start, i);
-            let boundary = candidates.findLastIndex(
-              previous => /[。！？!?；;][”’」』）)\]]*\s*$|\.\s+$/.test(previous.textContent)
-            );
-            if (boundary < 0) {
-              boundary = candidates.findLastIndex(
-                previous => /[，,、：:]\s*$/.test(previous.textContent)
-              );
-            }
-            const end = boundary < 0 ? i : start + boundary + 1;
+          while (i > start && (
+            singleLine ? singleLineOverflows() : hasLimit && caption.scrollHeight > limit + 1
+          )) {
+            const end = captionBreak(captionNodes, start, i, singleLine);
             captionPages.push([start, end]);
             caption.replaceChildren(...captionNodes.slice(end, i + 1));
             start = end;
           }
         });
-        captionPages.push([start, words.length]);
+        captionPages.push([start, captionWords.length]);
       } else {
         captionNodes = [];
         caption.textContent = beat.narration;
@@ -911,21 +983,47 @@
       captionBeat = beatIndex;
     }
 
+    function singleLineOverflows() {
+      const text = caption.textContent;
+      const cjkCount = text.match(cjkGlyph)?.length ?? 0;
+      const otherWords = text.replace(cjkGlyph, ' ').match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu) ?? [];
+      const weightedChars = cjkCount + otherWords.join('').length * 0.55;
+      return (cjkCount > 0 && weightedChars > maxLineChars)
+        || otherWords.length > maxLineWords
+        || caption.scrollWidth > caption.clientWidth + 1;
+    }
+
+    function clippedByAncestor(node, rect, root) {
+      for (let ancestor = node.parentElement; ancestor && ancestor !== root; ancestor = ancestor.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(ancestor);
+        const clipX = overflowX === 'hidden' || overflowX === 'clip';
+        const clipY = overflowY === 'hidden' || overflowY === 'clip';
+        if (!clipX && !clipY) continue;
+        const bounds = ancestor.getBoundingClientRect();
+        if ((clipX && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1))
+            || (clipY && (rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1))) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     function updateCaption(beatIndex, beat, words, time, settled) {
       if (!caption) return;
       if (captionBeat !== beatIndex) {
         paginateCaption(beatIndex, beat, words);
       }
-      if (words?.length) {
+      if (captionWords.length) {
         const local = time - beat.start;
         const page = settled
           ? captionPages.length - 1
-          : Math.max(0, captionPages.findLastIndex(([start]) => local >= words[start].start));
+          : Math.max(0, captionPages.findLastIndex(([start]) => local >= captionWords[start].start));
         const [start, end] = captionPages[page];
         if (captionPage !== page) {
           caption.replaceChildren(...captionNodes.slice(start, end));
           captionPage = page;
         }
+        if (!words?.length) return;
         for (let i = start; i < end; i++) {
           captionNodes[i].classList.toggle('said', settled || local >= words[i].end);
           captionNodes[i].classList.toggle('now', !settled && local >= words[i].start && local < words[i].end);
@@ -975,13 +1073,14 @@
           const beats = timeline.filter(beat => beat.scene === i);
           return { index: i, id: scene.id, start: beats[0].start, end: beats.at(-1).end, beats };
         });
+        chapters = chapterRanges(storyboard, scenes);
         document.title = storyboard.title;
         document.documentElement.lang = storyboard.language || 'zh-CN';
         if (stage) {
           stage.style.transform = `scale(${data.width / STAGE_WIDTH})`;
         }
         if (typeof config.onLoad === 'function') {
-          config.onLoad({ storyboard, timeline, scenes, visualTracks, cueTracks, width: data.width, stage, caption });
+          config.onLoad({ storyboard, timeline, scenes, chapters, visualTracks, cueTracks, width: data.width, stage, caption, chapterBadge });
         }
         controller.seek(0, true);
         captionBeat = -1;
@@ -1004,10 +1103,18 @@
         const activeState = cTrack[cueIndex];
         const triggeredCues = cTrack.slice(1, cueIndex + 1).map(entry => entry.cue);
 
+        const activeChapterIndex = chapters.findLastIndex(chapter => time >= chapter.start);
+        const activeChapter = chapters[activeChapterIndex] ?? null;
+        if (chapterBadge) {
+          chapterBadge.textContent = activeChapter?.label ?? activeChapter?.id ?? '';
+          chapterBadge.hidden = !activeChapter;
+        }
+
         if (typeof config.onSeek === 'function') {
           config.onSeek({
             seconds,
             time,
+            totalDuration: total,
             settled,
             beatIndex,
             beat,
@@ -1017,6 +1124,12 @@
             sceneMeta,
             sceneAge: Math.max(0, time - sceneMeta.start),
             beatAge: Math.max(0, time - beat.start),
+            sceneProgress: clamp((time - sceneMeta.start) / (sceneMeta.end - sceneMeta.start), 0, 1),
+            beatProgress: clamp((time - beat.start) / (beat.end - beat.start), 0, 1),
+            chapters,
+            activeChapter,
+            activeChapterIndex,
+            chapterBadge,
             visualTrack: vTrack,
             visualTracks,
             cueTrack: cTrack,
@@ -1052,7 +1165,9 @@
         const queried = typeof config.getAuditNodes === 'function'
           ? [...config.getAuditNodes({ root, stage, caption, storyboard, timeline })]
           : (root && auditSelector ? [...root.querySelectorAll(auditSelector)] : []);
-        const nodes = caption ? [...queried, caption] : queried;
+        const hud = new Set(config.hudSelector ? stage.querySelectorAll(config.hudSelector) : []);
+        if (chapterBadge) hud.add(chapterBadge);
+        const nodes = new Set([...queried, ...hud, caption]);
         const current = caption ? [...caption.childNodes] : [];
         const pages = caption
           ? (captionPages.length ? captionPages.map(([start, end]) => captionNodes.slice(start, end)) : [current])
@@ -1065,19 +1180,24 @@
             if (!node) continue;
             const style = getComputedStyle(node);
             if (node !== caption && style.display === 'none') continue;
+            const isHud = hud.has(node);
+            if (isHud && (node.hidden || style.visibility === 'hidden')) continue;
             const rect = node.getBoundingClientRect();
             if (node !== caption && rect.width === 0 && rect.height === 0) continue;
             const label = node.dataset?.auditLabel || node.className || node.id || node.tagName.toLowerCase();
             const bottom = rect.top + Math.max(rect.height, node.scrollHeight * scale);
-            if (rect.right > limits.right + 1 || bottom > limits.bottom + 1 || rect.left < limits.left - 1) {
+            if (rect.right > limits.right + 1 || bottom > limits.bottom + 1 || rect.left < limits.left - 1
+                || (isHud && rect.top < limits.top - 1)) {
               errors.push(`${label}: stage overflow`);
             }
-            if (rootLimits && node !== caption && (
+            const clippedByRoot = rootLimits && (!isHud || root.contains(node)) && (
               rect.right > rootLimits.right + 1
               || rect.bottom > rootLimits.bottom + 1
               || rect.left < rootLimits.left - 1
               || rect.top < rootLimits.top - 1
-            )) {
+            );
+            if (node !== caption && (clippedByRoot || (root?.contains(node) && node !== root
+                && clippedByAncestor(node, rect, root)))) {
               errors.push(`${label}: clipped by viewport`);
             }
             const limited = node.classList.contains('node')
@@ -1086,7 +1206,11 @@
             if (node.scrollWidth > node.clientWidth + 1 || (limited && node.scrollHeight > node.clientHeight + 1)) {
               errors.push(`${label}: clipped text`);
             }
-            if (caption && node !== caption && rect.bottom > captionRect.top - captionClearance * scale) {
+            const crossesCaption = !isHud || (
+              rect.left < captionRect?.right && rect.right > captionRect?.left
+              && rect.top < captionRect?.bottom
+            );
+            if (caption && node !== caption && crossesCaption && rect.bottom > captionRect.top - captionClearance * scale) {
               errors.push(`${label}: overlaps captions`);
             }
           }

@@ -41,6 +41,11 @@ Ask only unresolved unknowns that materially change the story or visual
 approach, in plain chat text (do not call structured form/multiple-choice
 question tools).
 
+**Read both motion references before planning the snapshot or coding**. Use
+[Choreography](references/motion/choreography.md) to choose scene compositions
+and [MotionKit API](references/motion/kit-api.md) to select primitives and
+timing inputs.
+
 **Hard gate before any speech synthesis or video rendering** (generation incurs
 cloud API cost or local compute time): present one compact confirmation
 snapshot and wait for user approval before running `prepare_speech.py` or
@@ -53,11 +58,15 @@ snapshot and wait for user approval before running `prepare_speech.py` or
   branch first.
 - **Visual direction & scene staging**: chosen visual system for the subject
   (dark UI slice, Swiss editorial typography, warm science/editorial
-  illustration, paper-and-ink whiteboard, or a user-requested palette), custom
-  `player.html` scene plan (`/* motion-explainer-kit */`), low-density pacing,
-  resolution/FPS, and output directory.
+  illustration, paper-and-ink whiteboard, or a user-requested palette),
+  resolution, FPS, and output directory.
+- **Scene plan**: one compact **Mechanism → Composition → MotionKit Primitives**
+  row per scene. Include a spoken cue and the object it changes. For each
+  adjacent pair, state what changes in the layout or focal action and what
+  carries through the cut. Rework repeated layouts and simple fade-in sequences
+  before presenting the snapshot.
 - **Story & causal arc**: target audience, core causal mechanism to make clear,
-  estimated duration, and scene-by-scene breakdown.
+  and estimated duration.
 - **Final language**: explicitly declared or inferred language.
 
 Small visual-only revisions that reuse existing cached audio do not require
@@ -83,11 +92,6 @@ fixed slide boxes:
    DOM/SVG geometry driven deterministically from `seconds` and `cues`.
    (The bundled `assets/player.html` remains available only as a zero-config
    fallback when no `--player` is passed.)
-4. **Load motion references on demand**:
-   - Choreographing scene transitions, de-carded compositions, or motion craft
-     guardrails → [Choreography & Pattern Dictionary](references/motion/choreography.md).
-   - Implementing deterministic `window.MotionKit` calls in `player.html` →
-     [MotionKit API Reference](references/motion/kit-api.md).
 
 ## Speech Routing & Setup Branch
 

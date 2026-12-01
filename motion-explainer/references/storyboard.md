@@ -21,6 +21,10 @@ uv run --no-project scripts/motion_explainer.py validate storyboard.json
 | `voice` | No | Voice ID for the selected TTS provider (or macOS `say` fallback) |
 | `speech_rate` | No | Words per minute for macOS `say` (`80–400`, default `180`) |
 | `tts_command` | No | Direct CLI fallback without word timestamps; argv array containing `{text_file}`, `{output}`, optional `{voice}` |
+| `labels` | No | Localized UI strings keyed by stable semantic names |
+| `chapters` | No | Navigation entries with `id`, `label`, and optional `sceneId` for the chapter’s opening scene |
+| `pronunciation_map` | No | Shared display-to-spoken terms for this locale |
+| `sfx_gain_db` | No | Default cue effect gain in dB (default `-26`, clamped to `[-48, -18]`) |
 | `scenes` | Yes | Non-empty scene list |
 
 ---
@@ -35,8 +39,10 @@ required:
 | `id` | Yes | Unique ASCII identifier (`[a-zA-Z0-9_-]+`) |
 | `title` | Yes | Scene headline (newlines allowed) |
 | `text` | No | Optional short supporting line |
+| `stage` | No | Custom player dispatch key or staging data, shared across locales |
+| `chapter` | No | Chapter ID or `{id, label}` starting at this scene |
 | `beats` | Yes | Non-empty list of narration beats |
-| *custom domain fields* | No | Any JSON fields consumed by your `player.html` (e.g. `stage`, `theme`, `nodes`, `metrics`, `layers`, `snippet`, `props`) |
+| *custom domain fields* | No | Any JSON fields consumed by your `player.html` (e.g. `theme`, `nodes`, `metrics`, `layers`, `snippet`, `props`) |
 
 Example layout-free scene with custom data and semantic word cues (see full
 runnable starter in [assets/example.free.zh.json](../assets/example.free.zh.json)):
@@ -51,8 +57,8 @@ runnable starter in [assets/example.free.zh.json](../assets/example.free.zh.json
       "narration": "请求一进网关，先命中热缓存，三毫秒内直接返回，数据库根本不用醒来。",
       "pause_ms": 420,
       "anchors": [
-        {"word": "网关", "state": "enter", "action": "push-camera", "data": {"target": "gateway"}},
-        {"word": "热缓存", "state": "hit", "badge": "HIT", "action": "absorb"},
+        {"id": "gateway-enter", "word": "网关", "state": "enter", "action": "push-camera", "data": {"target": "gateway"}},
+        {"id": "cache-hit", "word": "热缓存", "state": "hit", "badge": "HIT", "action": "absorb"},
         {"word": "三毫秒", "state": "metric", "data": {"latency": "3ms"}},
         {"word": "数据库", "state": "idle-db", "badge": "0 QPS"}
       ]
@@ -65,6 +71,19 @@ runnable starter in [assets/example.free.zh.json](../assets/example.free.zh.json
 `"flow"` (with 2–5 `items`), `"code"` (with `code` up to 12 lines), or
 `"custom"` remain silently supported by `validate`, `prepare_speech.py`, and
 the zero-config fallback `assets/player.html`.
+
+### Locales and chapter navigation
+
+Reuse one custom player with one storyboard per locale. Keep scene IDs,
+`scene.stage` keys, `storyboard.labels` keys, and anchor IDs stable across
+locales. Translate label values, narration, and anchor `word` values. Dispatch
+visual actions by `cue.id` and prepare audio separately per locale so each
+storyboard has its own cue times and timeline.
+
+A chapter starts at its `sceneId` or at a scene carrying the matching
+`chapter` ID, and runs until the next chapter. Use a chapter object on the
+scene to define a local label when there is no top-level entry. Use unique
+chapter IDs in timeline order.
 
 ---
 
@@ -84,11 +103,12 @@ multiple sentences) and place mid-beat visual state shifts in `anchors`:
 
 | Field | Meaning |
 | --- | --- |
-| `narration` | Spoken text for this beat (required, non-empty) |
+| `narration` | Display text and default spoken text (required, non-empty) |
+| `pronunciation_map` | Beat-level display-to-spoken terms that override matching storyboard entries |
 | `delivery.instruction` | Natural-language speaking direction (`doubao`, `qwen3-mlx`) |
 | `delivery.speed` | `0.5–2.0`, default `1.0` |
 | `pause_ms` | Trailing silence after the beat (`0–30000`, default `350`), rounded up to whole video frames |
-| `anchors` | Keyword string or `{word, occurrence?, ...custom}` object carrying arbitrary semantic fields (`state`, `action`, `badge`, `data`, `camera`, etc.) and optional non-negative `focus` / positive `show` |
+| `anchors` | Keyword string or `{word, id?, occurrence?, ...custom}` object carrying arbitrary semantic fields (`state`, `action`, `badge`, `data`, `camera`, etc.) and optional non-negative `focus` / positive `show` |
 
 `occurrence` is 1-based (default `1`); matching ignores punctuation, spaces,
 and ASCII letter case. `prepare_speech.py` preserves every custom field on
@@ -104,13 +124,34 @@ generated `cues` (stripping only `occurrence` and writing authoritative `word`,
   punctuation/spaces restored for karaoke captions.
 - `cues`: `[{"word": "...", "start": 0.2, "end": 0.8, ...preservedFields}]`.
 
+### Pronunciation Map
+
+Set `"pronunciation_map": {"SQL": "sequel", "重庆": "崇庆"}` on the storyboard
+or beat. Terms are case-sensitive and matched literally, with longer terms
+considered first and ASCII identifier boundaries respected at ASCII word
+edges. Keys and values must be trimmed strings containing a letter or digit.
+Matching spans are replaced once for synthesis and automatic alignment.
+Projected `words` concatenate to the original `narration`. A replacement
+becomes one display token spanning its spoken timestamps. Unchanged words
+retain their timestamps. Match anchors against display text. When supplying
+your own `words`, provide display text and its final timestamps.
+
+### Cue Sound Effects
+
+Add `"sfx": "tick"` to an anchor or a timed cue. The renderer mixes
+`tick`, `pop`, `success`, `error`, `whoosh`, and `chime` procedurally from
+cue start, up to the end of the beat. Set `sfx_gain_db` on an anchor or cue
+to override the storyboard default. `pop` adds 3.5 dB before the gain clamp.
+The mixed master `audio/audio.wav` feeds the MP4 audio track and is exported
+alongside the dry per-beat speech files when effects are present.
+
 ### Cache & Safety Rules
 
 - Re-running `prepare_speech.py` on the same output directory reuses cached
-  audio offline when narration, voice, provider, delivery parameters, and beat
-  order are unchanged—so editing custom scene fields, cue payloads, pauses, or
+  audio offline when display and effective spoken text, voice, provider, delivery
+  parameters, and beat order are unchanged—so editing custom scene fields, cue payloads, pauses, or
   `anchors` triggers **zero** synthesis calls.
-- If narration text, voice, provider, delivery settings, beat order, or cached
+- If display or effective spoken text, voice, provider, delivery settings, beat order, or cached
   files change—or if a previous run partially failed—`prepare_speech.py` stops
   before making any new request and asks for a new output directory.
 - Beats with supplied `audio` are validated before any billable or network
@@ -183,6 +224,7 @@ progress bar (`#progress`), precomputed `cueTrack` / `activeCue` /
     createPlayerShell({
       stage: '#stage',
       caption: '#caption',
+      captionMode: 'single-line',
       progress: '#progress',
       auditRoot: '#scene-root',
       auditSelector: 'h1,[data-audit]',

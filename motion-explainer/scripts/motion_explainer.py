@@ -5,6 +5,7 @@
 # ///
 
 import argparse
+from array import array
 import base64
 import copy
 import json
@@ -16,9 +17,20 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import wave
 
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
+SFX_RATE = 48000
+# Each tone specifies duration, starting frequency, and ending frequency.
+SFX_TONES = {
+    "tick": ((0.045, 1400, 1050),),
+    "pop": ((0.10, 330, 650),),
+    "success": ((0.075, 520, 520), (0.13, 780, 780)),
+    "error": ((0.075, 420, 390), (0.12, 295, 260)),
+    "whoosh": ((0.21, 210, 880),),
+    "chime": ((0.10, 660, 660), (0.18, 990, 990)),
+}
 VALID_PROVIDERS = {"auto", "doubao", "qwen3-mlx", "edge", "supplied"}
 
 
@@ -96,6 +108,57 @@ def validate_word_times(words, label):
         previous = start
 
 
+def validate_pronunciation_map(data, label):
+    rules = data.get("pronunciation_map", {})
+    if not isinstance(rules, dict) or any(
+        not isinstance(term, str) or term != term.strip() or not any(c.isalnum() for c in term)
+        for rule in rules.items() for term in rule
+    ):
+        raise ValueError(f"{label}: pronunciation_map requires non-empty display and spoken terms with letters or digits")
+
+
+def pronunciation_spans(board, beat):
+    """Return (display, spoken) spans. Each replacement is a single display token."""
+    narration = beat["narration"]
+    rules = {**board.get("pronunciation_map", {}), **beat.get("pronunciation_map", {})}
+    if not rules:
+        return [(narration, narration)]
+    alternatives = []
+    for term in sorted(rules, key=len, reverse=True):
+        left = r"(?<![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", term) else ""
+        right = r"(?![A-Za-z0-9_])" if re.search(r"[A-Za-z0-9_]$", term) else ""
+        alternatives.append(left + re.escape(term) + right)
+    spans = []
+    cursor = 0
+    for match in re.finditer("|".join(alternatives), narration):
+        display = match[0]
+        spoken = rules[display]
+        if display == spoken:
+            continue
+        if match.start() > cursor:
+            unchanged = narration[cursor:match.start()]
+            spans.append((unchanged, unchanged))
+        spans.append((display, spoken))
+        cursor = match.end()
+    if cursor < len(narration):
+        tail = narration[cursor:]
+        spans.append((tail, tail))
+    return spans
+
+
+def validate_sfx(cue, label):
+    if "sfx" in cue and (not isinstance(cue["sfx"], str) or cue["sfx"] not in SFX_TONES):
+        raise ValueError(f"{label}: sfx must be one of {', '.join(SFX_TONES)}")
+    validate_sfx_gain(cue, label)
+
+
+def validate_sfx_gain(data, label):
+    if "sfx_gain_db" in data:
+        gain = data["sfx_gain_db"]
+        if type(gain) not in (int, float) or (isinstance(gain, float) and not math.isfinite(gain)):
+            raise ValueError(f"{label}: sfx_gain_db must be a finite number")
+
+
 def read_storyboard(path):
     board = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(board, dict) or type(board.get("version")) is not int or board["version"] != 1:
@@ -109,6 +172,8 @@ def read_storyboard(path):
         provider = board["speech_provider"]
         if not isinstance(provider, str) or provider not in VALID_PROVIDERS:
             raise ValueError(f"speech_provider must be one of: {', '.join(sorted(VALID_PROVIDERS))}")
+    validate_pronunciation_map(board, "storyboard")
+    validate_sfx_gain(board, "storyboard")
     tts_command = board.get("tts_command")
     if tts_command is not None:
         if not isinstance(tts_command, list) or not tts_command or any(not isinstance(arg, str) or not arg for arg in tts_command):
@@ -155,6 +220,7 @@ def read_storyboard(path):
         for beat in beats:
             if not isinstance(beat, dict) or not isinstance(beat.get("narration"), str) or not beat["narration"].strip():
                 raise ValueError(f"{sid}: each beat requires narration")
+            validate_pronunciation_map(beat, sid)
             validate_visual(beat, focus_count, sid)
             delivery = beat.get("delivery", {})
             if not isinstance(delivery, dict) or not isinstance(delivery.get("instruction", ""), str):
@@ -173,6 +239,7 @@ def read_storyboard(path):
                 occurrence = anchor.get("occurrence", 1)
                 if type(occurrence) is not int or occurrence < 1:
                     raise ValueError(f"{sid}: anchor occurrence must be a positive integer")
+                validate_sfx(anchor, sid)
                 validate_visual(anchor, focus_count, sid)
             if "words" in beat:
                 validate_word_times(beat["words"], sid)
@@ -182,6 +249,7 @@ def read_storyboard(path):
                 validate_word_times([{**cue, "text": cue.get("word", "")} for cue in beat["cues"]], sid)
                 state = {key: beat[key] for key in ["focus", "show"] if key in beat}
                 for cue in beat["cues"]:
+                    validate_sfx(cue, sid)
                     state.update({key: cue[key] for key in ["focus", "show"] if key in cue})
                     validate_visual(state, focus_count, sid)
             if "audio" in beat and (not isinstance(beat["audio"], str) or not (path.parent / beat["audio"]).is_file()):
@@ -233,12 +301,41 @@ def srt_time(seconds):
     return f"{hours:02}:{minutes:02}:{seconds:02},{milliseconds:03}"
 
 
+def write_sfx_track(path, cues, duration, default_gain):
+    """Write a beat-local, peak-bounded mono effect track at cue timestamps."""
+    samples = array("f", [0.0]) * round(duration * SFX_RATE)
+    for cue in cues:
+        offset = round(cue["start"] * SFX_RATE)
+        effect = cue["sfx"]
+        base_gain_db = cue.get("sfx_gain_db", default_gain)
+        gain_db = min(-18, max(-48, base_gain_db + (3.5 if effect == "pop" else 0)))
+        gain = 10 ** (gain_db / 20)
+        for length, start_hz, end_hz in SFX_TONES[effect]:
+            count = min(round(length * SFX_RATE), len(samples) - offset)
+            if count <= 0:
+                break
+            for i in range(count):
+                t = i / SFX_RATE
+                phase = math.tau * (start_hz * t + (end_hz - start_hz) * t * t / (2 * length))
+                envelope = min(t / 0.004, 1) * (1 - i / count) ** 2
+                samples[offset + i] += gain * math.sin(phase) * envelope
+            offset += count
+    peak_limit = 10 ** (-18 / 20)
+    pcm = array("h", (round(32767 * min(peak_limit, max(-peak_limit, x))) for x in samples))
+    if sys.byteorder != "little":
+        pcm.byteswap()
+    with wave.open(str(path), "wb") as stream:
+        stream.setparams((1, 2, SFX_RATE, 0, "NONE", "not compressed"))
+        stream.writeframes(pcm.tobytes())
+
+
 def make_audio(board, source, root, fps):
     (root / "audio").mkdir()
     timeline = []
     bundled = copy.deepcopy(board)
     voice = board.get("voice") or ("Tingting" if board.get("language", "en-US").lower().startswith("zh") else "Samantha")
     cursor = 0
+    has_sfx = False
     for scene_index, scene in enumerate(board["scenes"]):
         for beat_index, beat in enumerate(scene["beats"]):
             name = f"{len(timeline):03}-{scene['id']}-{beat_index}"
@@ -248,7 +345,7 @@ def make_audio(board, source, root, fps):
                 bundled["scenes"][scene_index]["beats"][beat_index]["audio"] = f"audio/{name}.wav"
             else:
                 text = root / f"{name}.txt"
-                text.write_text(beat["narration"], encoding="utf-8")
+                text.write_text("".join(spoken for _, spoken in pronunciation_spans(board, beat)), encoding="utf-8")
                 if board.get("tts_command"):
                     original = root / f"{name}.mp3"
                     values = {"{voice}": voice, "{text_file}": str(text), "{output}": str(original)}
@@ -274,9 +371,22 @@ def make_audio(board, source, root, fps):
                 raise ValueError(f"{name}: word or cue timing exceeds the audio duration")
             frames = math.ceil((audio_duration + beat.get("pause_ms", 350) / 1000) * fps)
             duration = frames / fps
-            run(["ffmpeg", "-v", "error", "-y", "-i", str(original), "-vn", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(audio)])
+            run(["ffmpeg", "-v", "error", "-y", "-i", str(original), "-vn", "-ar", str(SFX_RATE), "-ac", "1", "-c:a", "pcm_s16le", str(audio)])
             padded = root / f"padded-{name}.wav"
-            run(["ffmpeg", "-v", "error", "-y", "-i", str(audio), "-af", "apad", "-t", f"{duration:.9f}", "-c:a", "pcm_s16le", str(padded)])
+            cues = [cue for cue in beat.get("cues", []) if "sfx" in cue]
+            ffmpeg = ["ffmpeg", "-v", "error", "-y", "-i", str(audio)]
+            if cues:
+                has_sfx = True
+                effects = root / f"sfx-{name}.wav"
+                write_sfx_track(effects, cues, duration, board.get("sfx_gain_db", -26))
+                ffmpeg += [
+                    "-i", str(effects), "-filter_complex",
+                    "[0:a]apad[voice];[voice][1:a]amix=duration=shortest:normalize=0,"
+                    "alimiter=limit=1:level=0:latency=1",
+                ]
+            else:
+                ffmpeg += ["-af", "apad"]
+            run(ffmpeg + ["-t", f"{duration:.9f}", "-c:a", "pcm_s16le", str(padded)])
             timeline.append({
                 "scene": scene_index, "scene_id": scene["id"], "beat": beat_index,
                 "start": cursor / fps, "end": (cursor + frames) / fps,
@@ -289,7 +399,8 @@ def make_audio(board, source, root, fps):
             print(f"audio {name}: {duration:.2f}s", flush=True)
     concat = root / "audio.txt"
     concat.write_text("\n".join(f"file 'padded-{Path(beat['audio']).name}'" for beat in timeline) + "\n", encoding="utf-8")
-    run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(concat), "-c:a", "pcm_s16le", str(root / "narration.wav")])
+    master = root / ("audio/audio.wav" if has_sfx else "narration.wav")
+    run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(concat), "-c:a", "pcm_s16le", str(master)])
     captions = [f"{i + 1}\n{srt_time(beat['start'])} --> {srt_time(beat['end'])}\n{beat['narration']}\n" for i, beat in enumerate(timeline)]
     (root / "captions.srt").write_text("\n".join(captions), encoding="utf-8")
     return timeline, bundled
@@ -322,10 +433,13 @@ def render(board, timeline, root, player, width, fps):
                     issues = page.evaluate("() => (window.motionExplainer || window.animatic).audit()")
                     if issues or errors:
                         raise RuntimeError(f"{beat['scene_id']}/{beat['beat']} at {moment:.3f}s: {issues + errors}")
+            master = root / "audio/audio.wav"
+            if not master.is_file():
+                master = root / "narration.wav"
             with (root / "encode.log").open("w") as log:
                 process = subprocess.Popen([
                     "ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-vcodec", "png", "-framerate", str(fps), "-i", "pipe:0",
-                    "-i", str(root / "narration.wav"), "-i", str(root / "captions.srt"),
+                    "-i", str(master), "-i", str(root / "captions.srt"),
                     "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0", "-c:v", "libx264", "-preset", "fast", "-crf", "20",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-movflags", "+faststart",
                     "-metadata", f"title={board['title']}", str(root / "video.mp4")

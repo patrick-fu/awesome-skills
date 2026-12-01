@@ -1,18 +1,38 @@
 # Choreography & Composition Patterns
 
-Load this reference when designing scene-by-scene staging, choosing how objects
-transform across word cues, and checking motion craft guardrails.
+## Anti-Formulaic Motion Playbook
 
-## Core Rule: Mutate Objects in Place, Not Box Walls
+- **Stage the cause.** Establish the object or spatial anchor, then mutate it
+  on the spoken word. Ban slideshow pacing built from repeated fades,
+  `opacity + translateY` entrances, or mechanically reused card templates.
+- **Direct at two scales.** Use `camera`, FLIP, `wipeClip`, or dim-and-keep
+  to shift attention while carrying spatial context. Synchronize the decisive
+  change to a word cue. Use `spring`, `impact`, or `smear` for travel and
+  contact, `inlineSlot` or `pillMorph` for changing claims and states,
+  `rollingDigits` for value changes, `beamPath` for dataflow, `stackedDeck`
+  for history, `morphPath` for shape changes, `microBurst` for a completed
+  action, and `blurBridge` for a focus handoff. Combine macro and micro
+  motion where both clarify the mechanism.
+- **Check adjacent scenes.** Vary the focal action and composition as the
+  mechanism changes. Carry a shared object or anchor through the handoff when
+  the viewer needs to follow it.
 
-Avoid turning scenes into repeating **1-2-3 equal-width horizontal cards with
-arrows**. Uniform box rows flatten distinct causal structures (pipelines,
-tradeoffs, state mutations, queues, UI traces) into static slides and waste
-canvas area on decorative borders.
+### Compositions for specific mechanisms
 
-Establish spatial anchors once per scene, then mutate those same objects in
-place on word-synced `anchors` / `cues` (`state`, `action`, `badge`, `data`)
-instead of appending summary boxes.
+| Technique | Use when | Staging |
+| --- | --- | --- |
+| Accumulating Scorecard | A comparison has several independent dimensions | Keep each dimension’s verdict at the edge as the next comparison plays in the main area. Use the accumulated verdicts to support the conclusion. |
+| Split-Timeline Dim-and-Keep → Cross-Bridge Synthesis | Two timelines illuminate each other | Dim the completed half to about 25–35% opacity while staging the other half. Relight both and draw links across the boundary at the synthesis cue. |
+| Pinned Spine + Swappable Lower Stage | Several approaches share a sequence | Pin the common timeline at the top, swap the lower stage by approach, and clone items from their spine positions into the relevant lower-stage slots. |
+| Progressive Reveal + Real Signatures | Concrete implementation details distinguish alternatives | Reveal each comparison slot on its spoken cue. Place the actual path, type, or function signature in that slot. |
+
+### Optional long-form techniques
+
+For videos of two minutes or more, use the techniques the subject supports.
+Morph the cover into scene 1’s problem for a cold open. Give a spatial subject
+a domain-native map and return to it when orientation matters. Resolve an
+earlier question by returning to the same object in its changed state. Hold a
+single synthesis frame when viewers can reuse it as a cheat sheet.
 
 ## Match Composition to the Mechanism
 

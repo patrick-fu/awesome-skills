@@ -2,8 +2,7 @@
 
 Design every frame so the viewer *sees the causal mechanism move* instead of
 scanning boxed slides. Pick the visual system that fits the subject and user
-taste, enforce offline style purity, and load the detailed motion references
-below when choreographing scenes or coding `player.html`.
+taste and enforce offline style purity.
 
 ## Choose a Visual System for the Subject
 
@@ -41,18 +40,17 @@ These guardrails apply across every visual system:
   off-topic beige or generic AI purple. Over full-bleed visuals or
   illustrations, reserve clean negative space that meets contrast directly
   instead of covering the frame in a muddy dark scrim.
-- **Semantic symbols over decoration**: when using icons or emoji
-  (`📨 Request`, `📦 Cache`, `🗄️ Database`, `🔒 Lock`), bind each symbol to a
-  concrete object and reuse it consistently whenever that object recurs.
 
-## Progressive Motion References (Load on Demand)
+## Entity-Color & Symbol Contract
 
-Load only what the current production step needs:
+Assign each recurring actor, module, or state an accent and a semantic symbol
+before staging the scenes. Reuse those bindings across the video. Keep an
+entity recognizable through camera moves, handoffs, and translated labels.
 
-| Need | Load reference |
-| --- | --- |
-| Choosing scene compositions, avoiding 1-2-3 equal-width box layouts, or applying motion craft guardrails (`scale(0.95)`, FLIP, TextMorph, X-Ray, Split-Flap, SVG Gooey boundaries) | [Choreography & Pattern Dictionary](motion/choreography.md) |
-| Calling `window.MotionKit`'s 15 stateless deterministic primitives or `createPlayerShell` inside a custom `player.html` | [MotionKit API Reference](motion/kit-api.md) |
+## Negative-Space Brand Mark Discipline
+
+Place optional brand marks in available negative space. Move or hide them on
+dense frames and inspect transitions for collisions with diagrams and captions.
 
 ## Watching & Listening Self-Check
 
@@ -70,3 +68,8 @@ viewing size (not just `audit()`):
 5. Does reverse seeking restore the exact earlier frame state?
 6. Is narration loudness balanced, pacing natural, and free of clipped words or
    jarring cross-beat shifts?
+7. Do English brand and model names such as Claude, T3 Code, and Codex sound
+   right in context? Check acronyms and CJK polyphones too, such as 重 in
+   重新 (chóng) and 重要 (zhòng). Revise the
+   [pronunciation map](storyboard.md#pronunciation-map) and listen to the
+   affected beats again.

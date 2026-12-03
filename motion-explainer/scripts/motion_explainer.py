@@ -35,6 +35,7 @@ SFX_TONES = {
     "chime": ((0.10, 660, 660), (0.18, 990, 990)),
 }
 VALID_PROVIDERS = {"auto", "doubao", "qwen3-mlx", "edge", "supplied"}
+BROWSER_ARGS = ["--disable-frame-rate-limit", "--disable-gpu-vsync"]
 
 
 def bundle_player(source, target):
@@ -268,7 +269,7 @@ def doctor():
     result = {"tools": {tool: shutil.which(tool) for tool in ["uv", "ffmpeg", "ffprobe", "say"]}}
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch()
+            browser = playwright.chromium.launch(args=BROWSER_ARGS)
             result["renderer"] = browser.version
             browser.close()
         except Exception as exc:
@@ -417,11 +418,28 @@ def resolve_dimensions(width, height):
     return width, height
 
 
+def _perf_core_count():
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.check_output(
+                ["sysctl", "-n", "hw.perflevel0.physicalcpu"],
+                stderr=subprocess.DEVNULL, text=True, timeout=2,
+            ).strip()
+            val = int(out)
+            if val >= 1:
+                return val
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
 def resolve_workers(spec, total_frames):
     if spec == "auto":
         if total_frames < 180:
             return 1
-        return min(4, max(1, (os.cpu_count() or 2) // 2))
+        perf = _perf_core_count()
+        # Leave headroom for paired FFmpeg encoders so workers do not thrash P-cores.
+        return min(4, max(1, perf - 1 if perf >= 4 else perf))
     try:
         count = int(spec)
     except ValueError as exc:
@@ -438,7 +456,10 @@ def _optional_audit(page):
     )
 
 
-def _screenshot_bytes(page, frame_format):
+def _screenshot_bytes(page, frame_format, cdp=None):
+    if cdp is not None:
+        params = {"format": "png"} if frame_format == "png" else {"format": "jpeg", "quality": 92}
+        return base64.b64decode(cdp.send("Page.captureScreenshot", params)["data"])
     if frame_format == "png":
         return page.screenshot(type="png")
     return page.screenshot(type="jpeg", quality=92)
@@ -450,7 +471,7 @@ def _render_segment_worker(task):
     board, timeline, player_html, width, height, fps, frame_format, start_frame, end_frame, part_path, log_path = task
     codec_in = "png" if frame_format == "png" else "mjpeg"
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(args=BROWSER_ARGS)
         process = None
         try:
             page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
@@ -463,12 +484,13 @@ def _render_segment_worker(task):
                 {"storyboard": board, "timeline": timeline, "width": width, "height": height},
             )
             page.evaluate("() => document.fonts.ready")
+            cdp = page.context.new_cdp_session(page)
             with Path(log_path).open("w", encoding="utf-8") as log:
                 process = subprocess.Popen(
                     [
                         "ffmpeg", "-v", "error", "-y",
                         "-f", "image2pipe", "-vcodec", codec_in, "-framerate", str(fps), "-i", "pipe:0",
-                        "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                         "-an", str(part_path),
                     ],
                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
@@ -479,7 +501,7 @@ def _render_segment_worker(task):
                             "t => (window.motionExplainer || window.animatic).seek(t, false)",
                             frame_index / fps,
                         )
-                        process.stdin.write(_screenshot_bytes(page, frame_format))
+                        process.stdin.write(_screenshot_bytes(page, frame_format, cdp))
                         if errors:
                             raise RuntimeError(f"renderer errors: {errors}")
                 finally:
@@ -511,7 +533,7 @@ def render(board, timeline, root, player, width, height, fps, frame_format="jpeg
 
     # Preflight representative frames & optional audit in one browser pass.
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(args=BROWSER_ARGS)
         try:
             page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
             errors = []
@@ -537,6 +559,7 @@ def render(board, timeline, root, player, width, height, fps, frame_format="jpeg
                         raise RuntimeError(f"{beat['scene_id']}/{beat['beat']} at {moment:.3f}s: {issues + errors}")
 
             if workers <= 1:
+                cdp = page.context.new_cdp_session(page)
                 codec_in = "png" if frame_format == "png" else "mjpeg"
                 process = None
                 with (root / "encode.log").open("w", encoding="utf-8") as log:
@@ -546,7 +569,7 @@ def render(board, timeline, root, player, width, height, fps, frame_format="jpeg
                             "-f", "image2pipe", "-vcodec", codec_in, "-framerate", str(fps), "-i", "pipe:0",
                             "-i", str(master), "-i", str(root / "captions.srt"),
                             "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
-                            "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                             "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-movflags", "+faststart",
                             "-metadata", f"title={board['title']}", str(root / "video.mp4"),
                         ],
@@ -561,7 +584,7 @@ def render(board, timeline, root, player, width, height, fps, frame_format="jpeg
                                     "t => (window.motionExplainer || window.animatic).seek(t, false)",
                                     frame_index / fps,
                                 )
-                                process.stdin.write(_screenshot_bytes(page, frame_format))
+                                process.stdin.write(_screenshot_bytes(page, frame_format, cdp))
                                 frame_index += 1
                             if errors:
                                 raise RuntimeError(f"renderer errors: {errors}")
@@ -710,7 +733,7 @@ def preview(args):
     reverse_ok = True
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(args=BROWSER_ARGS)
         try:
             page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
             page.on("pageerror", lambda error: errors.append(str(error)))

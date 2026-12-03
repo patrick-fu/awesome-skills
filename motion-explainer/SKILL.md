@@ -65,7 +65,9 @@ snapshot and wait for user approval before running `prepare_speech.py` or
   output directory.
 - **Scene plan**: one compact **Mechanism → Visual Metaphor → Beat/Transition**
   row per scene. State what concrete object changes on the key spoken cue and
-  how adjacent scenes hand off without blank gaps or repetitive slide boxes.
+  how adjacent scenes connect—prefer **Magic Move** (smoothly carrying and
+  re-anchoring a shared hero object across cuts) over flashing wipes or blank
+  fade-outs.
 - **Story & causal arc**: target audience, core causal mechanism to make clear,
   and estimated duration.
 - **Final language**: explicitly declared or inferred language.

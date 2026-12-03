@@ -77,7 +77,7 @@ Headless rendering blocks all network traffic; use offline fonts only:
 - **Paper-ink motion execution**: author motion natively in HTML, SVG, Canvas,
   and CSS (see [Motion Inspiration](motion/choreography.md) for optional ideas).
   Keep every motion inside the paper-and-ink material world—ink beams, clean
-  paper clips, tactile springs, angled ink wipes—never glowing cyber beams or
+  paper clips, tactile springs, Magic Move spatial handoffs—never glowing cyber beams or
   SVG Gooey on technical diagrams.
 
 ## Opt-in Alternative Visual Systems

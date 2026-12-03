@@ -29,9 +29,11 @@ position purely from `seconds` passed to `seek(seconds, settled)`:
    sentence to insert a live chip, constraint, or modifier in place.
 6. **Virtual camera focus**: push in on a single detail (a word being split, a
    code line, a queue), then pull back to reveal the surrounding system.
-7. **Ink-curtain wipe & cross-scene handoff**: use beat pauses for an angled
-   ink/paper curtain wipe or carry the same physical object straight into the
-   next scene instead of fading to blank.
+7. **Magic Move (preferred scene transition)**: glide, scale, and re-anchor
+   a shared hero object smoothly from its role in the current scene into its
+   new position in the next scene while retiring old context slightly faster
+   and bringing in new context—like Keynote Magic Move. Prefer this over
+   flashing full-screen wipes, dark bars, or blank fade-outs.
 8. **Shared-element expansion**: morph a small badge, token, or thumbnail
    directly into its expanded detail card or code slice without a hard cut.
 9. **Stacked depth deck**: stack sequential events with newest in front and

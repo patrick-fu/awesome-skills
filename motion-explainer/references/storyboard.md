@@ -42,7 +42,7 @@ required:
 | `stage` | No | Custom player dispatch key or staging data, shared across locales |
 | `chapter` | No | Chapter ID or `{id, label}` starting at this scene |
 | `beats` | Yes | Non-empty list of narration beats |
-| *custom domain fields* | No | Any JSON fields consumed by your `player.html` (e.g. `theme`, `nodes`, `metrics`, `layers`, `snippet`, `props`) |
+| *custom domain fields* | No | Any JSON fields consumed by your `player.html` (e.g. `surface`, `theme`, `nodes`, `metrics`, `layers`, `snippet`, `props`) |
 
 Example layout-free scene with custom data and semantic word cues (see full
 runnable starter in [assets/example.free.zh.json](../assets/example.free.zh.json)):

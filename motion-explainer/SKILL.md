@@ -2,8 +2,9 @@
 name: motion-explainer
 description: >-
   Direct narrated animated explainer videos scene by scene with custom stage
-  compositions, subject-matched visual systems, stateless deterministic motion
-  primitives, word-synced captions, and offline MP4 export. Self-contained with
+  compositions, paper-and-ink engineering visuals (plus opt-in alternate
+  styles), stateless deterministic motion primitives, word-synced captions,
+  and offline MP4 export. Self-contained with
   cloud Doubao 2.0, local offline Qwen3-TTS MLX, zero-key Edge TTS, or supplied
   audio. Trigger when explicitly requested for animated video explainers of
   concepts, code changes, or supplied material.
@@ -56,10 +57,12 @@ snapshot and wait for user approval before running `prepare_speech.py` or
   and billing/character-count notice when using a cloud API. If no speech
   backend is configured yet, enter the [Setup Guide](references/setup.md)
   branch first.
-- **Visual direction & scene staging**: chosen visual system for the subject
-  (dark UI slice, Swiss editorial typography, warm science/editorial
-  illustration, paper-and-ink whiteboard, or a user-requested palette),
-  resolution, FPS, and output directory.
+- **Visual direction & scene staging**: default **Paper-Ink Engineering
+  Stage** (state the paper surface dial—`warm paper`, `dotted paper`, or
+  `true white`—and any localized dark code/UI slices embedded on paper),
+  or an explicitly opted-in alternative (Swiss editorial, warm science
+  illustration, dark UI slice, or user-requested palette) with rationale,
+  plus resolution, FPS, and output directory.
 - **Scene plan**: one compact **Mechanism → Composition → MotionKit Primitives**
   row per scene. Include a spoken cue and the object it changes. For each
   adjacent pair, state what changes in the layout or focal action and what
@@ -77,8 +80,11 @@ re-billing TTS; still confirm before re-synthesizing voiceover.
 Author every video from the mechanism outward rather than fitting ideas into
 fixed slide boxes:
 
-1. **Choose the visual system**: pick palette, typography, and surface cues for
-   the subject in [Visual Direction & Style Purity](references/visuals.md).
+1. **Set the visual stage**: start from the default **Paper-Ink Engineering
+   Stage** in [Visual Direction & Style Purity](references/visuals.md)
+   (choosing the paper surface dial, entity-color/symbol bindings, and any
+   localized dark code/UI slices), or switch only when an opt-in
+   alternative is requested or clearly warranted.
 2. **Design each scene's stage around the mechanism**: keep one idea and low
    text density per scene. Author layout-free scenes in `storyboard.json` with
    domain data and word-synced `anchors` (`state`, `action`, `badge`, `data`,
@@ -91,7 +97,8 @@ fixed slide boxes:
    `audit()` guardrails stay automatic while every scene renders bespoke
    DOM/SVG geometry driven deterministically from `seconds` and `cues`.
    (The bundled `assets/player.html` remains available only as a zero-config
-   fallback when no `--player` is passed.)
+   layout fallback when no `--player` is passed; custom paper-ink stages
+   still follow this primary path.)
 
 ## Speech Routing & Setup Branch
 

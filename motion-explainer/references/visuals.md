@@ -1,45 +1,115 @@
 # Visual Direction & Style Purity
 
 Design every frame so the viewer *sees the causal mechanism move* instead of
-scanning boxed slides. Pick the visual system that fits the subject and user
-taste and enforce offline style purity.
+scanning boxed slides. The default house visual language is the **Paper-Ink
+Engineering Stage**—a bright, tactile, human-annotated stage powered by bespoke
+compositions and `MotionKit` physics. It is independent of the bundled fixed
+layout template (`assets/player.html` is only the zero-config layout fallback,
+not the limit of the visual style).
 
-## Choose a Visual System for the Subject
+## Default House Visual System: Paper-Ink Engineering Stage
 
-Treat visual direction as a deliberate first decision—paper-and-ink whiteboard
-is only the built-in zero-config fallback, never a mandatory default. State the
-selected system in the pre-build confirmation snapshot:
+Use this system by default whenever the user has not requested another style.
+State the chosen paper surface dial and any embedded UI/code slice treatment in
+the pre-build confirmation snapshot.
 
-| Visual system | Best fit | Core palette & surface cues |
+### One Hand, Three Paper Surfaces
+
+Pick the canvas dial per video (or per scene arc) to fit pacing and reading
+comfort:
+
+| Surface dial | Best fit | Canvas tokens |
 | --- | --- | --- |
-| **Dark UI slice** | Developer tools, agent loops, APIs, terminal/code architecture | Charcoal/slate canvas (`#0d1117` / `#111418`), `1px` hairlines, crisp monospace + sans, selective glowing semantic accent (cyan/amber/emerald), cropped UI/trace surfaces |
-| **Swiss editorial typography** | Principles, tradeoffs, mental models, essays, positioning | High-contrast grid (crisp off-white or black), bold grotesque/editorial display type, one decisive accent color, generous negative space |
-| **Warm science / editorial illustration** | Physics, math, distributed systems, biology, spatial reasoning | Soft cream/sand canvas, muted cobalt/terracotta/sage tones, organic curves, physical metaphors and measured diagrams |
-| **Paper & ink whiteboard** *(fallback)* | Quick concept sketches, analogies, teaching walkthroughs | Paper `#f8f7f2` + 24 px dot grid (`#20272312`), ink `#202723`, highlighter `#ffe066`, path blue `#1769c2`, rough borders, tape strips, sparse semantic stickers |
+| **Warm paper** *(default)* | Multi-scene mechanism explainers, system design, technical principles | Paper `#f8f7f2`, primary ink `#202723` |
+| **Dotted paper** | Step-by-step walkthroughs, state evolution, annotated sketches | Paper `#f8f7f2` + 24 px dot grid (`#20272312`), primary ink `#202723` |
+| **True white** | Short punchy explainers, bold verdicts, high-contrast comparisons | White `#ffffff`, primary ink `#2a2a2a` |
 
-## Offline Rendering & Anti-Slop Purity
+### Real UI & Code Slices Inside Paper
 
-These guardrails apply across every visual system:
+Explaining developer tools, agent loops, APIs, CLI output, or code architecture
+does **not** mean switching to a full-screen dark canvas:
 
-- **One primary focus at a time**: keep accent colors purposeful; reserve red
-  for real errors, drops, or risks.
+- Keep the outer stage bright and human-annotated so viewers read structure and
+  cause-and-effect effortlessly on desktop, mobile, or embedded players.
+- Render actual terminal snippets, logs, code editors, or real app UI as
+  **localized dark or system-UI slices** (for example `#1e2328` code panels or
+  crisp device frames) embedded on the paper stage, with ink arrows, marker
+  highlights, and handwritten callouts explaining them from the outside.
+
+### Ink, Semantic Color & Focal Discipline
+
+- **Pencil-line craft**: primary ink in three alpha tiers (`85% / 40% / 15%`),
+  `1.5–2 px` strokes, subtle hard-offset (`3–5 px`) or soft paper-lift shadows.
+  Never add dark neon glows, glassmorphism, or muddy dark scrims on paper
+  stages.
+- **One primary focus at a time**: color acts as a semantic label in the
+  argument, never as decoration:
+  - **Highlighter yellow (`#ffe066`)**: active focus and the phrase carrying
+    the verdict.
+  - **Pen blue (`#1769c2`)**: data flow, control paths, and active connectors.
+  - **Green (`#2b8a3e`)**: verified pass, healthy state, or cache hit.
+  - **Red (`#e03131`)**: reserved strictly for real errors, blocks, drops, or
+    risks.
+
+### Three-Voice Offline Typography
+
+Headless rendering blocks all network traffic; use offline fonts only:
+
+- **Handwritten reading voice** (`/* motion-explainer-fonts */`, bundled
+  `LXGW WenKai Lite` Latin + CJK subsets, SIL OFL 1.1): verdict titles,
+  hand-annotated callouts, diagram labels, and word-synced captions.
+- **Monospace precision voice** (`SF Mono`, `SFMono-Regular`, `Consolas` with
+  `font-variant-numeric: tabular-nums`): code, file paths, versions, logs, and
+  rolling numeric metrics.
+- **Neutral system sans** (`PingFang SC`, `SF Pro`, `Helvetica Neue`): only
+  inside realistic embedded device/UI slices or dense scan rows.
+- Verify glyph coverage in rendered frames whenever using scripts outside
+  bundled Latin + CJK subsets.
+
+### Tactile Marks, Semantic Objects & Paper-Ink Motion
+
+- **Purposeful hand-made marks**: highlighter sweeps, dashed connectors, rough
+  or clean cards, masking tape, sticky-note asides, and semantic emoji bound to
+  concrete actors (`📨 Request`, `📦 Cache`, `🗄️ Database`, `🔒 Lock`). When a
+  metaphor benefits from a transparent hand-drawn character or doodle, make the
+  character participate in the scene's action (pointing, blocking, pulling
+  cables)—never stamp it mechanically as a corner watermark.
+- **Paper-ink `MotionKit` execution**: drive bespoke paper stages with the full
+  deterministic primitive set (`spring`, `impact`, `rollingDigits`, `beamPath`,
+  `stackedDeck`, `camera`, `morphPath`, `microBurst`, X-Ray clip masks). Keep
+  all motion inside the paper-and-ink material world (ink beams, clean paper
+  clips, tactile springs—never glowing cyber beams or SVG Gooey on technical
+  diagrams).
+
+## Opt-in Alternative Visual Systems
+
+Switch away from the default Paper-Ink Engineering Stage **only** when the user
+explicitly asks for another aesthetic, or when the video's subject is
+predominantly a real dark-mode product/terminal walkthrough. State the reason
+explicitly in the pre-build confirmation snapshot:
+
+| Alternative system *(opt-in)* | When to switch | Core palette & surface cues |
+| --- | --- | --- |
+| **Swiss editorial typography** | User asks for crisp editorial minimalism, essays, or brand positioning | High-contrast grid (crisp off-white or pure black), bold grotesque/editorial display type, one decisive accent color, generous negative space |
+| **Warm science / editorial illustration** | Physics, math, biology, or spatial metaphors requesting illustrated plates | Soft cream/sand canvas, muted cobalt/terracotta/sage tones, organic curves, measured physical diagrams |
+| **Dark UI slice** | User explicitly requests dark mode, or the entire piece zooms through real dark IDE/terminal/observability UI | Charcoal/slate canvas (`#0d1117` / `#111418`), `1px` hairlines, crisp monospace + sans, selective semantic accent (cyan/amber/emerald), cropped UI/trace surfaces |
+
+## Universal Purity Guardrails
+
+These guardrails apply across both the default Paper-Ink Engineering Stage and
+any opt-in alternative:
+
 - **One idea per scene, low text density**: never pack multi-sentence cards
-  onto the stage. Show objects, geometry, and short labels; let narration carry
-  the explanation.
-- **Offline fonts only**: headless rendering blocks all network traffic. Either
-  inline `/* motion-explainer-fonts */` (bundled `LXGW WenKai Lite` Latin + CJK
-  subsets, SIL OFL 1.1) or use verified local system fonts (`PingFang SC`,
-  `SF Pro`, `SF Mono`, `Helvetica Neue`, `Georgia`, etc.) and verify glyph
-  coverage in rendered frames.
+  onto the stage. Write verdict or question headlines, show geometry and short
+  labels, and let narration carry the explanation.
 - **Frame purity & numeric discipline**: open straight on the headline or
   mechanism—omit reflexive `ALL CAPS` eyebrow kickers, non-interactive
   decorative pills, nested cards-inside-cards, decorative `01/02` prefixes when
   sequence is not real, and fake `"LIVE"` badges. Render numbers with
   `font-variant-numeric: tabular-nums` instead of adding a third font family.
-- **Intentional palette & image negative space**: never default reflexively to
-  off-topic beige or generic AI purple. Over full-bleed visuals or
-  illustrations, reserve clean negative space that meets contrast directly
-  instead of covering the frame in a muddy dark scrim.
+- **Direct contrast over imagery**: never fall back to generic AI purple glows.
+  Over full-bleed visuals or illustrations, reserve clean negative space that
+  meets contrast directly instead of covering the frame in a muddy dark scrim.
 
 ## Entity-Color & Symbol Contract
 
@@ -57,7 +127,8 @@ dense frames and inspect transitions for collisions with diagrams and captions.
 Before delivery, inspect real frames extracted from `video.mp4` at normal
 viewing size (not just `audit()`):
 
-1. Does the visual system fit the subject, and does every scene match its
+1. Does the frame honor the chosen visual direction (default Paper-Ink
+   Engineering Stage unless opted out), with each scene staged around its
    causal mechanism instead of repeating uniform equal-width boxes?
 2. Is the current question or takeaway readable in one glance with low text
    density?

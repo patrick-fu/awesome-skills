@@ -46,7 +46,7 @@ single synthesis frame when viewers can reuse it as a cheat sheet.
 | Deep UI, trace, or complex diagram inspection | Cropped UI slice with smooth virtual camera pan and push-in | `camera` |
 | Specific code lines changing behavior | Trimmed snippet (`<= 12` lines) with sliding focus band | `spring` + `wipeClip` |
 | Numeric before/after metrics or latency deltas | Tabular per-digit vertical counter roll paired with soft focus handoff | `rollingDigits` + `blurBridge` |
-| Active dataflow, routing, or retry loop | Directed light/ink pulse traveling along the actual SVG connector path | `beamPath` |
+| Active dataflow, routing, or retry loop | Directed ink/accent pulse traveling along the actual SVG connector path | `beamPath` |
 | Multi-step event history or notification stack | Shallow depth-stacked deck expanding cleanly on cue | `stackedDeck` |
 | Shape, icon, waveform, or state-glyph change | Isomorphic SVG quadratic curve interpolation between matched point arrays | `morphPath` |
 | Task completion, verification pass, or milestone lock-in | Restrained 6–12 seeded micro-particles dissipating cleanly within `~350 ms` | `microBurst` |

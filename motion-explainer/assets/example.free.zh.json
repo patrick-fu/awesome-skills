@@ -7,7 +7,7 @@
       "id": "cache-hit",
       "title": "热缓存命中，把延迟压进三毫秒",
       "stage": {
-        "theme": "dark-ui-slice",
+        "surface": "dotted-paper",
         "metrics": {
           "cold_ms": "148",
           "warm_ms": "003"
@@ -30,7 +30,7 @@
       "id": "backpressure-guard",
       "title": "突发流量下，靠队列背压稳住尾延迟",
       "stage": {
-        "theme": "dark-ui-slice",
+        "surface": "warm-paper",
         "capacity": 4
       },
       "beats": [

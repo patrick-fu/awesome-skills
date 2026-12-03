@@ -42,7 +42,6 @@
     .caption-word { color: #73766f; }
     .caption-word.said { color: var(--ink); }
     .caption-word.now { color: var(--ink); background: linear-gradient(transparent 48%, #ffe066b3 48% 92%, transparent 92%); }
-    #progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; transform-origin: left; background: var(--accent); }
   </style>
 </head>
 <body>
@@ -50,51 +49,72 @@
     <div id="back" class="scene" aria-hidden="true"></div>
     <div id="front" class="scene"></div>
     <p id="caption"></p>
-    <div id="progress"></div>
   </main>
   <script>
-    /* motion-explainer-kit */
-    const { clamp, mix, easeOutCubic: ease, element, spring, impact, createPlayerShell } = window.MotionKit;
+    const stage = document.getElementById('stage');
     const front = document.getElementById('front');
     const back = document.getElementById('back');
+    const caption = document.getElementById('caption');
+    const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+    const mix = (a, b, p) => a + (b - a) * p;
+    const ease = t => 1 - Math.pow(1 - clamp(t), 3);
+    const el = (tag, cls, text) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const spring = (age, settled) => {
+      if (settled) return 1;
+      if (age <= 0) return 0;
+      return 1 - Math.exp(-9 * age) * (Math.cos(10 * age) + 0.9 * Math.sin(10 * age));
+    };
+
+    let board = null;
+    let timeline = [];
+    let scenes = [];
+    let visualTracks = [];
+    let captionBeat = -1;
+    let captionWords = [];
+    let captionNodes = [];
 
     function codeTokens(text) {
-      const fragment = document.createDocumentFragment();
+      const frag = document.createDocumentFragment();
       const pattern = /"(?:[^"\\]|\\.)*"|-?\b\d+(?:\.\d+)?\b/g;
       let offset = 0;
-      for (const match of text.matchAll(pattern)) {
-        fragment.append(document.createTextNode(text.slice(offset, match.index)));
-        fragment.append(element('span', match[0].startsWith('"') ? 'token-string' : 'token-number', match[0]));
-        offset = match.index + match[0].length;
+      for (const m of text.matchAll(pattern)) {
+        frag.append(document.createTextNode(text.slice(offset, m.index)));
+        frag.append(el('span', m[0].startsWith('"') ? 'token-string' : 'token-number', m[0]));
+        offset = m.index + m[0].length;
       }
-      fragment.append(document.createTextNode(text.slice(offset)));
-      return fragment;
+      frag.append(document.createTextNode(text.slice(offset)));
+      return frag;
     }
 
-    function mount(layer, storyboard, index) {
+    function mount(layer, index) {
       if (layer.dataset.scene === String(index)) return;
-      const scene = storyboard.scenes[index];
+      const scene = board.scenes[index];
       layer.dataset.scene = String(index);
       layer.className = `scene${scene.layout === 'title' ? ' intro' : ''}`;
-      layer.replaceChildren(element('div', 'accent'));
-      const title = element('h1', '');
+      layer.replaceChildren(el('div', 'accent'));
+      const title = el('h1', '');
       if (scene.layout === 'title') {
-        scene.title.split('\n').forEach(line => title.append(element('span', 'title-line', line)));
+        scene.title.split('\n').forEach(line => title.append(el('span', 'title-line', line)));
       } else title.textContent = scene.title;
       layer.append(title);
-      if (scene.text) layer.append(element('p', 'support', scene.text));
+      if (scene.text) layer.append(el('p', 'support', scene.text));
       if (scene.layout === 'flow') {
-        const flow = element('div', 'flow');
-        flow.classList.toggle('compact', scene.items.length === 5);
-        scene.items.forEach((item, i) => {
+        const flow = el('div', 'flow');
+        flow.classList.toggle('compact', (scene.items || []).length === 5);
+        (scene.items || []).forEach((item, i) => {
           if (i) {
             const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             svg.setAttribute('viewBox', '0 0 52 70');
             svg.setAttribute('class', 'connector');
-            for (const className of ['wire-base', 'wire-lit']) {
+            for (const cls of ['wire-base', 'wire-lit']) {
               const path = document.createElementNS(svg.namespaceURI, 'path');
               path.setAttribute('d', 'M 1 35 C 16 31 33 39 50 35 M 43 29 L 50 35 L 43 41');
-              path.setAttribute('class', className);
+              path.setAttribute('class', cls);
               svg.append(path);
             }
             const packet = document.createElementNS(svg.namespaceURI, 'circle');
@@ -104,28 +124,28 @@
             svg.append(packet);
             flow.append(svg);
           }
-          const node = element('div', 'node');
+          const node = el('div', 'node');
           const parts = item.match(/^(\S+)\s+(.+)$/u);
           if (parts && /\p{Extended_Pictographic}/u.test(parts[1])) {
-            const sticker = element('span', 'sticker', parts[1]);
+            const sticker = el('span', 'sticker', parts[1]);
             sticker.setAttribute('aria-hidden', 'true');
-            node.append(sticker, element('span', 'node-label', parts[2]));
-          } else node.append(element('span', 'node-label', item));
+            node.append(sticker, el('span', 'node-label', parts[2]));
+          } else node.append(el('span', 'node-label', item));
           flow.append(node);
         });
-        flow.append(element('div', 'focus-ring'));
+        flow.append(el('div', 'focus-ring'));
         layer.append(flow);
       }
       if (scene.layout === 'code') {
-        const panel = element('div', 'code-panel');
-        const lines = scene.code.split('\n');
-        panel.style.fontSize = `${Math.max(20, Math.min(28, 350 / lines.length / 1.5))}px`;
-        panel.append(element('div', 'code-focus'));
+        const panel = el('div', 'code-panel');
+        const lines = (scene.code || '').split('\n');
+        panel.style.fontSize = `${Math.max(20, Math.min(28, 350 / Math.max(1, lines.length) / 1.5))}px`;
+        panel.append(el('div', 'code-focus'));
         lines.forEach((line, i) => {
-          const row = element('div', 'code-line');
-          const text = element('span', 'code-text');
+          const row = el('div', 'code-line');
+          const text = el('span', 'code-text');
           text.append(codeTokens(line));
-          row.append(element('span', 'line-number', String(i + 1)), text);
+          row.append(el('span', 'line-number', String(i + 1)), text);
           panel.append(row);
         });
         layer.append(panel);
@@ -133,158 +153,167 @@
     }
 
     function bounds(nodes, focus) {
-      const selected = focus.map(index => nodes[index]).filter(Boolean);
+      const selected = focus.map(i => nodes[i]).filter(Boolean);
       if (!selected.length) return null;
-      const left = Math.min(...selected.map(node => node.offsetLeft));
-      const top = Math.min(...selected.map(node => node.offsetTop));
+      const left = Math.min(...selected.map(n => n.offsetLeft));
+      const top = Math.min(...selected.map(n => n.offsetTop));
       return {
-        left,
-        top,
-        width: Math.max(...selected.map(node => node.offsetLeft + node.offsetWidth)) - left,
-        height: Math.max(...selected.map(node => node.offsetTop + node.offsetHeight)) - top,
+        left, top,
+        width: Math.max(...selected.map(n => n.offsetLeft + n.offsetWidth)) - left,
+        height: Math.max(...selected.map(n => n.offsetTop + n.offsetHeight)) - top,
       };
     }
 
-    function paint(layer, frame, index, beatIndex, seconds, settled) {
-      const { storyboard, timeline, scenes, visualTracks } = frame;
-      mount(layer, storyboard, index);
+    function paint(layer, index, beatIndex, seconds, settled) {
+      mount(layer, index);
       const meta = scenes[index];
-      const previous = timeline[beatIndex - 1];
-      const sameScene = previous?.scene === index;
+      const prev = timeline[beatIndex - 1];
+      const sameScene = prev?.scene === index;
       const age = Math.max(0, seconds - meta.start);
       const track = visualTracks[beatIndex];
-      const eventIndex = settled ? track.length - 1 : Math.max(0, track.findLastIndex(event => seconds >= event.start));
-      const state = track[eventIndex];
-      const old = eventIndex
-        ? track[eventIndex - 1]
-        : sameScene
-          ? visualTracks[beatIndex - 1].at(-1)
-          : { focus: state.focus, show: 0 };
-      const eventAge = Math.max(0, seconds - state.start);
-      const transition = spring(eventAge, {
-        stiffness: eventIndex ? 280 : 190,
-        damping: eventIndex ? 24 : 21,
-        settled,
-      });
-      const transitionClamped = clamp(transition);
-      const oldFocus = old.focus;
+      const evIdx = settled ? track.length - 1 : Math.max(0, track.findLastIndex(e => seconds >= e.start));
+      const state = track[evIdx];
+      const old = evIdx ? track[evIdx - 1] : sameScene ? visualTracks[beatIndex - 1].at(-1) : { focus: state.focus, show: 0 };
+      const evAge = Math.max(0, seconds - state.start);
+      const tr = clamp(spring(evAge, settled));
       const reveal = (i, count) => {
         const shown = state.show ?? count;
         const oldShown = old.show ?? count;
         if (i >= shown) return 0;
         if (settled || i < oldShown) return 1;
-        const stagger = Math.max(0, i - oldShown);
-        return spring(eventAge - stagger * 0.11, {
-          stiffness: eventIndex ? 250 : 185,
-          damping: eventIndex ? 22 : 20,
-          settled: false,
-        });
+        return clamp(spring(evAge - Math.max(0, i - oldShown) * 0.11, false));
       };
-
-      layer.querySelector('.accent').style.transform = `scaleX(${clamp(spring(age, { stiffness: 160, damping: 20, settled }))})`;
+      layer.querySelector('.accent').style.transform = `scaleX(${clamp(spring(age, settled))})`;
       layer.querySelectorAll('.title-line').forEach((line, i) => {
-        const p = spring(age - 0.12 - i * 0.16, { stiffness: 180, damping: 20, settled });
-        line.style.opacity = clamp(p);
-        line.style.transform = `translateY(${(1 - p) * 38}px)`;
+        const p = clamp(spring(age - 0.12 - i * 0.16, settled));
+        line.style.opacity = p;
+        line.style.transform = `translateY(${(1 - p) * 32}px)`;
         line.style.setProperty('--mark', settled ? 1 : ease((age - 0.25) / 0.7));
       });
       const support = layer.querySelector('.support');
       if (support) {
-        const p = spring(age - 0.45, { stiffness: 190, damping: 21, settled });
-        support.style.opacity = clamp(p);
-        support.style.transform = `translateY(${(1 - p) * 16}px)`;
+        const p = clamp(spring(age - 0.35, settled));
+        support.style.opacity = p;
+        support.style.transform = `translateY(${(1 - p) * 14}px)`;
       }
-
       const nodes = [...layer.querySelectorAll('.node')];
       nodes.forEach((node, i) => {
         const p = reveal(i, nodes.length);
-        const alpha = clamp(p);
-        const lit = mix(oldFocus.includes(i) ? 1 : 0, state.focus.includes(i) ? 1 : 0, transitionClamped);
-        node.style.opacity = alpha;
-        node.style.transform = `translateY(${(1 - p) * 26}px) rotate(${(i % 2 ? 0.8 : -0.8) * (1 - alpha)}deg) scale(${0.96 + 0.04 * p})`;
+        const lit = mix(old.focus.includes(i) ? 1 : 0, state.focus.includes(i) ? 1 : 0, tr);
+        node.style.opacity = p;
+        node.style.transform = `translateY(${(1 - p) * 24}px) scale(${0.96 + 0.04 * p})`;
         node.style.setProperty('--lit', `${lit * 100}%`);
-        node.classList.toggle('active', state.focus.includes(i));
-        const sticker = node.querySelector('.sticker');
-        if (sticker) {
-          const stamp = state.focus.includes(i)
-            ? impact(eventAge, { intensity: 0.12, damping: 9, frequency: 18, offset: 3, settled })
-            : { scaleX: 1, scaleY: 1 };
-          const baseScale = 0.88 + 0.12 * alpha;
-          sticker.style.transform = `rotate(${(i % 2 ? 1 : -1) * (1 - alpha) * 8}deg) scale(${(baseScale * stamp.scaleX).toFixed(4)}, ${(baseScale * stamp.scaleY).toFixed(4)})`;
-        }
       });
-
       if (nodes.length) {
         const ring = layer.querySelector('.focus-ring');
         const target = bounds(nodes, state.focus);
-        const origin = bounds(nodes, oldFocus) || target;
+        const origin = bounds(nodes, old.focus) || target;
         ring.style.opacity = target ? (settled ? 1 : ease(age / 0.55)) : 0;
         if (target) {
-          ring.style.left = `${mix(origin.left, target.left, transition) - 3}px`;
-          ring.style.width = `${Math.max(0, mix(origin.width, target.width, transition) + 6)}px`;
+          ring.style.left = `${mix(origin.left, target.left, tr) - 3}px`;
+          ring.style.width = `${Math.max(0, mix(origin.width, target.width, tr) + 6)}px`;
         }
-        const oldPosition = Math.max(0, ...oldFocus);
-        const position = mix(oldPosition, Math.max(0, ...state.focus), transitionClamped);
-        layer.querySelectorAll('.connector').forEach((svg, i) => {
-          const p = clamp(position - i);
-          const visible = i + 1 < (state.show ?? nodes.length);
-          svg.style.opacity = visible ? clamp(reveal(i + 1, nodes.length)) : 0;
-          svg.querySelector('.wire-lit').style.strokeDashoffset = 64 * (1 - p);
-          const packet = svg.querySelector('.packet');
-          const travel = p > 0 && p < 1 ? p : ((seconds - meta.start) % 1.9) / 1.9;
-          packet.setAttribute('cx', String(1 + 49 * travel));
-          packet.style.opacity = visible && p > 0 ? (settled ? 0 : 0.85) : 0;
+        [...layer.querySelectorAll('.connector')].forEach((wire, i) => {
+          const p = reveal(i + 1, nodes.length);
+          wire.style.opacity = p;
+          wire.querySelector('.wire-lit').style.strokeDashoffset = `${64 * (1 - p)}`;
+          const pkt = wire.querySelector('.packet');
+          pkt.style.opacity = p > 0.2 && !settled ? 0.9 : 0;
+          pkt.setAttribute('cx', String(4 + ((seconds * 28 + i * 17) % 42)));
         });
       }
-
       const rows = [...layer.querySelectorAll('.code-line')];
       rows.forEach((row, i) => {
         const p = reveal(i, rows.length);
-        const alpha = clamp(p);
-        row.style.opacity = alpha;
-        row.style.transform = `translateX(${(1 - p) * 18}px)`;
-        row.querySelector('.code-text').style.clipPath = `inset(0 ${(1 - alpha) * 100}% 0 0)`;
+        row.style.opacity = p;
+        row.style.transform = `translateX(${(1 - p) * 16}px)`;
       });
       if (rows.length) {
         const band = layer.querySelector('.code-focus');
         const target = bounds(rows, state.focus);
-        const origin = bounds(rows, oldFocus) || target;
+        const origin = bounds(rows, old.focus) || target;
         band.style.opacity = target ? (settled ? 1 : ease(age / 0.55)) : 0;
         if (target) {
-          band.style.top = `${mix(origin.top, target.top, transition)}px`;
-          band.style.height = `${Math.max(0, mix(origin.height, target.height, transition))}px`;
+          band.style.top = `${mix(origin.top, target.top, tr)}px`;
+          band.style.height = `${Math.max(0, mix(origin.height, target.height, tr))}px`;
         }
       }
     }
 
-    createPlayerShell({
-      stage: '#stage',
-      caption: '#caption',
-      progress: '#progress',
-      auditRoot: '#front',
-      auditSelector: 'h1,.support,.node,.code-line',
-      titleSelector: 'h1',
-      onLoad() {
+    function updateCaption(beatIndex, seconds, settled) {
+      const beat = timeline[beatIndex];
+      const src = board.scenes[beat.scene].beats[beat.beat];
+      if (captionBeat !== beatIndex) {
+        captionBeat = beatIndex;
+        captionWords = src.words || [];
+        if (captionWords.length) {
+          captionNodes = captionWords.map(w => el('span', 'caption-word', w.text));
+          caption.replaceChildren(...captionNodes);
+        } else {
+          captionNodes = [];
+          caption.textContent = beat.narration;
+        }
+      }
+      if (!captionWords.length) return;
+      const local = Math.max(0, seconds - beat.start);
+      let active = settled ? captionWords.length - 1 : -1;
+      if (!settled) {
+        for (let i = 0; i < captionWords.length; i++) {
+          if (local >= captionWords[i].start) active = i;
+        }
+      }
+      captionNodes.forEach((node, i) => {
+        node.classList.toggle('said', settled || i < active);
+        node.classList.toggle('now', !settled && i === active);
+      });
+    }
+
+    const controller = {
+      load(data) {
+        board = data.storyboard;
+        timeline = data.timeline;
+        stage.style.transform = `scale(${(data.width || 1280) / 1280})`;
+        scenes = board.scenes.map((_, idx) => {
+          const items = timeline.filter(b => b.scene === idx);
+          return { start: items[0]?.start ?? 0, end: items.at(-1)?.end ?? 0 };
+        });
+        visualTracks = timeline.map(b => {
+          const src = board.scenes[b.scene].beats[b.beat];
+          const base = { start: b.start, focus: b.focus || [], show: b.show };
+          const cues = (src.cues || []).map(c => ({
+            start: b.start + c.start,
+            focus: c.focus ?? base.focus,
+            show: c.show ?? base.show,
+          }));
+          return [base, ...cues];
+        });
         front.dataset.scene = '';
         back.dataset.scene = '';
+        captionBeat = -1;
       },
-      onSeek(frame) {
-        const { time, settled, beatIndex, sceneIndex, sceneMeta, sceneAge, timeline } = frame;
-        const entrancePos = spring(sceneAge, { stiffness: 175, damping: 21, settled });
-        const entranceAlpha = settled ? 1 : ease(sceneAge / 0.45);
-        paint(front, frame, sceneIndex, beatIndex, time, settled);
-        const push = settled ? 0 : clamp(sceneAge / Math.max(1e-3, sceneMeta.end - sceneMeta.start)) * 0.018;
-        front.style.opacity = entranceAlpha;
-        front.style.transform = `translateX(${(1 - entrancePos) * 44}px) scale(${1 + push})`;
+      seek(seconds, settled = false) {
+        const total = timeline.at(-1)?.end ?? 0;
+        const t = clamp(seconds, 0, Math.max(0, total - 1e-4));
+        const beatIndex = Math.max(0, timeline.findLastIndex(b => t >= b.start));
+        const beat = timeline[beatIndex];
+        const meta = scenes[beat.scene];
+        const sceneAge = Math.max(0, t - meta.start);
+        const alpha = settled ? 1 : ease(sceneAge / 0.45);
+        paint(front, beat.scene, beatIndex, t, settled);
+        front.style.opacity = alpha;
+        front.style.transform = `translateX(${(1 - clamp(spring(sceneAge, settled))) * 36}px)`;
         back.style.opacity = 0;
-        if (!settled && sceneIndex > 0 && sceneAge < 0.65) {
-          const lastIndex = timeline.findLastIndex(previous => previous.scene === sceneIndex - 1);
-          paint(back, frame, sceneIndex - 1, lastIndex, sceneMeta.start - 0.001, true);
-          back.style.opacity = 1 - entranceAlpha;
-          back.style.transform = `translateX(${-24 * entranceAlpha}px) scale(${1 + entranceAlpha * 0.02})`;
+        if (!settled && beat.scene > 0 && sceneAge < 0.6) {
+          const lastIdx = timeline.findLastIndex(b => b.scene === beat.scene - 1);
+          paint(back, beat.scene - 1, lastIdx, meta.start - 0.001, true);
+          back.style.opacity = 1 - alpha;
+          back.style.transform = `translateX(${-24 * alpha}px)`;
         }
+        updateCaption(beatIndex, t, settled);
       },
-    });
+    };
+    window.motionExplainer = controller;
+    window.animatic = controller;
   </script>
 </body>
 </html>

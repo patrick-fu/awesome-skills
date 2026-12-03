@@ -1,10 +1,10 @@
 ---
 name: motion-explainer
 description: >-
-  Direct narrated animated explainer videos scene by scene with custom stage
-  compositions, paper-and-ink engineering visuals (plus opt-in alternate
-  styles), stateless deterministic motion primitives, word-synced captions,
-  and offline MP4 export. Self-contained with
+  Direct narrated animated explainer videos scene by scene with bespoke
+  HTML/SVG/Canvas stage compositions, paper-and-ink engineering visuals (plus
+  opt-in alternate styles), stateless deterministic motion, word-synced
+  captions, fast keyframe preview, and offline MP4 export. Self-contained with
   cloud Doubao 2.0, local offline Qwen3-TTS MLX, zero-key Edge TTS, or supplied
   audio. Trigger when explicitly requested for animated video explainers of
   concepts, code changes, or supplied material.
@@ -42,10 +42,9 @@ Ask only unresolved unknowns that materially change the story or visual
 approach, in plain chat text (do not call structured form/multiple-choice
 question tools).
 
-**Read both motion references before planning the snapshot or coding**. Use
-[Choreography](references/motion/choreography.md) to choose scene compositions
-and [MotionKit API](references/motion/kit-api.md) to select primitives and
-timing inputs.
+Read [Visual Direction & Style Purity](references/visuals.md) for the default
+house style, and skim [Motion Inspiration](references/motion/choreography.md)
+as an optional natural-language menu of motion ideas.
 
 **Hard gate before any speech synthesis or video rendering** (generation incurs
 cloud API cost or local compute time): present one compact confirmation
@@ -57,17 +56,16 @@ snapshot and wait for user approval before running `prepare_speech.py` or
   and billing/character-count notice when using a cloud API. If no speech
   backend is configured yet, enter the [Setup Guide](references/setup.md)
   branch first.
-- **Visual direction & scene staging**: default **Paper-Ink Engineering
-  Stage** (state the paper surface dial—`warm paper`, `dotted paper`, or
-  `true white`—and any localized dark code/UI slices embedded on paper),
-  or an explicitly opted-in alternative (Swiss editorial, warm science
-  illustration, dark UI slice, or user-requested palette) with rationale,
-  plus resolution, FPS, and output directory.
-- **Scene plan**: one compact **Mechanism → Composition → MotionKit Primitives**
-  row per scene. Include a spoken cue and the object it changes. For each
-  adjacent pair, state what changes in the layout or focal action and what
-  carries through the cut. Rework repeated layouts and simple fade-in sequences
-  before presenting the snapshot.
+- **Visual direction & canvas**: default **Paper-Ink Engineering Stage**
+  (state the paper surface dial—`warm paper`, `dotted paper`, or `true white`—
+  and any localized dark code/UI slices embedded on paper), or an explicitly
+  opted-in alternative (Swiss editorial, warm science illustration, dark UI
+  slice, or user-requested palette) with rationale; plus resolution
+  (e.g. `1280×720` landscape or `1080×1920` vertical), FPS (default `24`), and
+  output directory.
+- **Scene plan**: one compact **Mechanism → Visual Metaphor → Beat/Transition**
+  row per scene. State what concrete object changes on the key spoken cue and
+  how adjacent scenes hand off without blank gaps or repetitive slide boxes.
 - **Story & causal arc**: target audience, core causal mechanism to make clear,
   and estimated duration.
 - **Final language**: explicitly declared or inferred language.
@@ -77,28 +75,37 @@ re-billing TTS; still confirm before re-synthesizing voiceover.
 
 ## Directing Workflow (Primary Path)
 
-Author every video from the mechanism outward rather than fitting ideas into
-fixed slide boxes:
+Author every video from the mechanism outward in native HTML, SVG, Canvas, and
+CSS—without boxing every scene into a fixed slide shell:
 
 1. **Set the visual stage**: start from the default **Paper-Ink Engineering
-   Stage** in [Visual Direction & Style Purity](references/visuals.md)
-   (choosing the paper surface dial, entity-color/symbol bindings, and any
-   localized dark code/UI slices), or switch only when an opt-in
-   alternative is requested or clearly warranted.
-2. **Design each scene's stage around the mechanism**: keep one idea and low
-   text density per scene. Author layout-free scenes in `storyboard.json` with
-   domain data and word-synced `anchors` (`state`, `action`, `badge`, `data`,
-   or optional `focus`/`show`)—see
+   Stage** in [Visual Direction & Style Purity](references/visuals.md) (paper
+   surface dial, entity-color/symbol bindings, localized dark code/UI slices
+   on paper), or switch only when an opt-in alternative is requested or clearly
+   warranted.
+2. **Author the storyboard & prepare speech**: write layout-free scenes in
+   `storyboard.json` with domain data and word-synced `anchors`—see
    [Storyboard & Player Contract](references/storyboard.md) and starter
-   [assets/example.free.zh.json](assets/example.free.zh.json).
-3. **Author a dedicated `player.html`**: inline `/* motion-explainer-kit */`
-   and register through `MotionKit.createPlayerShell(...)` so `1280×720`
-   scaling, word-synced karaoke captions, progress bar, and multi-page
-   `audit()` guardrails stay automatic while every scene renders bespoke
-   DOM/SVG geometry driven deterministically from `seconds` and `cues`.
+   [assets/example.free.zh.json](assets/example.free.zh.json). Run
+   `prepare_speech.py` once to generate cached audio and word/cue timestamps.
+3. **Author a clean native `player.html`**: expose only the minimal
+   `window.motionExplainer = { load({ storyboard, timeline, width, height }), seek(seconds, settled) }`
+   contract (and optional `/* motion-explainer-fonts */` in `<style>` for
+   offline bundled handwriting fonts). You are free to omit bottom progress
+   bars, skip uniform top `h1` banners, place word-synced captions wherever
+   each scene reads best, and design custom transitions. Just keep every frame
+   strictly deterministic from `seconds`.
    (The bundled `assets/player.html` remains available only as a zero-config
-   layout fallback when no `--player` is passed; custom paper-ink stages
-   still follow this primary path.)
+   layout fallback when no `--player` is passed.)
+4. **Iterate visually with `preview` first (2–4 seconds per pass)**: run
+   `motion_explainer.py preview` to render key timestamps + `contact_sheet.png`
+   and verify reverse-seek determinism. Inspect the contact sheet (and full-res
+   single frames for fine text/line detail), fix blank openings, connector
+   overlaps, or caption collisions, and re-run `preview` until every frame is
+   clean.
+5. **Run full `build` once & `verify`**: once `preview` looks sharp, run
+   `motion_explainer.py build` once (parallel JPEG pipe by default) and verify
+   the resulting `video.mp4`.
 
 ## Speech Routing & Setup Branch
 
@@ -144,7 +151,10 @@ Resolve relative paths against this skill directory before executing:
 uv run --no-project scripts/motion_explainer.py doctor
 uv run --no-project scripts/motion_explainer.py validate /path/to/storyboard.json
 uv run --no-project scripts/prepare_speech.py /path/to/storyboard.json --out /path/to/artifacts/speech --provider auto
-uv run --no-project scripts/motion_explainer.py build /path/to/artifacts/speech/storyboard.json --player /path/to/player.html --out /path/to/artifacts/video --fps 30
+# Fast visual iteration loop (2-4s; repeat until clean before full render):
+uv run --no-project scripts/motion_explainer.py preview /path/to/artifacts/speech/storyboard.json --player /path/to/player.html --out /path/to/artifacts/preview --width 1280 --height 720
+# Final parallel MP4 export (default 24fps, JPEG pipe; pass --width 1080 --height 1920 for 9:16):
+uv run --no-project scripts/motion_explainer.py build /path/to/artifacts/speech/storyboard.json --player /path/to/player.html --out /path/to/artifacts/video --fps 24
 uv run --no-project scripts/motion_explainer.py verify /path/to/artifacts/video
 ```
 
@@ -163,13 +173,12 @@ directory to reuse cached audio offline with zero synthesis calls.
 
 ## Verification & Delivery
 
-1. **Technical verification**: run `motion_explainer.py verify` (full FFmpeg
-   decode, H.264/AAC/mov_text tracks, frame count, duration, timeline
-   continuity, and SRT range match).
-2. **Visual & timing inspection**: inspect real frames extracted from
-   `video.mp4` at the opening, scene transitions, mid-motion/keyword anchors,
-   and ending. Check font rendering (CJK/Latin), clipping, caption readability,
-   low single-screen density, and reverse-seek determinism.
+1. **Fast visual iteration (`preview`)**: inspect `contact_sheet.png` and
+   full-resolution single frames for blank openings, connector/card overlaps,
+   caption readability, offline font rendering, and `reverse_seek_deterministic: true`.
+2. **Technical verification (`verify`)**: run `motion_explainer.py verify`
+   (full FFmpeg decode, H.264/AAC/mov_text tracks, frame count, duration,
+   timeline continuity, and SRT range match).
 3. **Audio listening check**: confirm non-silent balanced loudness and check
    pacing/pronunciation/continuity; clearly report whether narration was
    listened to directly or still awaits user audition.

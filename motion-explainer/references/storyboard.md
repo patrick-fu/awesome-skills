@@ -175,82 +175,58 @@ Build against your scene-specific player with `--player /path/to/player.html`.
 `.motion-explainer`:
 
 - `video.mp4` (H.264 / AAC / `mov_text`, default `1280×720`, `24` fps;
-  `--width 1920 --fps 30` supported)
+  any even `--width`/`--height` such as `1080×1920` and `--fps 12|24|30` supported)
 - `storyboard.json`, `player.html` (self-contained offline bundle),
   `timeline.json`, `captions.srt`, `poster.png`, `manifest.json`, `audio/`,
   `frames/`
 
-### Bundling Placeholders (`bundle_player`)
+### Bundling Placeholder (`bundle_player`)
 
-Because the headless renderer aborts all network requests, `bundle_player()`
-expands two optional placeholders inline into the exported `player.html`:
+Because headless rendering blocks all network requests, `bundle_player()`
+expands one optional placeholder inline into the exported `player.html`:
 
-- `/* motion-explainer-kit */` (inside `<script>`): inlines
-  `assets/motion-kit.js`, exposing `window.MotionKit`.
 - `/* motion-explainer-fonts */` (inside `<style>`): embeds bundled `LXGW
   WenKai Lite` Latin + CJK subsets (`Motion Hand`, SIL OFL 1.1). Omit when
-  your chosen visual system uses local system fonts.
+  your stage uses verified local system fonts.
 
-### Recommended Shell (`MotionKit.createPlayerShell`)
+### Minimal Custom Renderer Contract
 
-Use `MotionKit.createPlayerShell(config)` to inherit `1280×720` proportional
-stage scaling (`#stage`), word-synced karaoke caption pagination (`#caption`),
-progress bar (`#progress`), precomputed `cueTrack` / `activeCue` /
-`activeState` / `triggeredCues`, and multi-page `audit()` without boilerplate:
+Author `player.html` directly in native HTML, SVG, Canvas, and CSS, and pass it
+to `preview` and `build` via `--player /path/to/player.html`. Register
+`window.motionExplainer` with just two required methods:
 
 ```html
-<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
-    #stage { position: relative; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; }
-    #scene-root { position: absolute; inset: 0 0 112px 0; }
-    #caption { position: absolute; left: 96px; right: 96px; bottom: 26px; margin: 0; text-align: center; }
-    #progress { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; }
-  </style>
-</head>
-<body>
-  <main id="stage">
-    <div id="scene-root"></div>
-    <p id="caption"></p>
-    <div id="progress"></div>
-  </main>
-  <script>
-    /* motion-explainer-kit */
-    const { spring, camera, rollingDigits, createPlayerShell } = window.MotionKit;
-    createPlayerShell({
-      stage: '#stage',
-      caption: '#caption',
-      captionMode: 'single-line',
-      progress: '#progress',
-      auditRoot: '#scene-root',
-      auditSelector: 'h1,[data-audit]',
-      onSeek(frame) {
-        // Pure deterministic render from frame.time, frame.scene,
-        // frame.sceneAge, frame.activeCue, frame.activeState, frame.settled
-      },
-    });
-  </script>
-</body>
-</html>
+<script>
+  window.motionExplainer = {
+    load({ storyboard, timeline, width, height }) {
+      // Build the width × height stage once.
+    },
+    seek(seconds, settled = false) {
+      // Compute every transform, opacity, clip, and caption purely from seconds.
+    },
+    // Optional: omit audit() and inspect real frames via `preview`.
+  };
+</script>
 ```
 
-For all 15 stateless motion primitives and the full `createPlayerShell` frame
-payload, read [MotionKit API Reference](motion/kit-api.md).
+#### Data Passed to `load({ storyboard, timeline, width, height })`
 
-### Low-Level Renderer Contract (`window.motionExplainer`)
+- `width`, `height`: exact pixel dimensions of the headless viewport (e.g.
+  `1280×720` landscape or `1080×1920` vertical).
+- `timeline`: ordered beat intervals with `{ scene, scene_id, beat, start, end,
+  frames, audio_duration, narration, focus, show, audio, frame }`, where `start`
+  and `end` are cumulative video seconds.
+- `storyboard.scenes[entry.scene].beats[entry.beat]`: includes `words`
+  (`[{ text, start, end }]`) and resolved `cues`
+  (`[{ word, start, end, id, state, action, badge, data, ... }]`), with times
+  relative to `entry.start`.
 
-If authoring a renderer without `createPlayerShell`, expose
-`window.motionExplainer` directly (legacy alias `window.animatic` is accepted):
+#### Determinism & Layout Freedom
 
-- `load({storyboard, timeline, width})`: initialize the `1280×720` stage scaled
-  cleanly to `width`.
-- `seek(seconds, settled)`: render exact state for `seconds` (`settled=true`
-  jumps to the beat's resting state). Must be purely a function of `seconds`—no
-  wall-clock time, `Math.random()`, `requestAnimationFrame`, or CSS autoplay
-  loops.
-- `audit()`: return an array of error strings catching stage overflow, clipped
-  text across every caption page, caption overlap, and missing title/narration.
+- **Pure function of `seconds`**: never rely on `Date.now()`, `Math.random()`,
+  `requestAnimationFrame`, or CSS infinite animations. Reverse `seek()` must
+  reproduce the exact earlier frame.
+- **No forced chrome**: bottom progress bars, uniform top `h1` banners, and
+  fixed bottom caption boxes are all optional. Iterate quickly with
+  `motion_explainer.py preview` (2–4 seconds per pass) before running full
+  `build`.

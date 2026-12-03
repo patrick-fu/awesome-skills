@@ -3,7 +3,7 @@
 Design every frame so the viewer *sees the causal mechanism move* instead of
 scanning boxed slides. The default house visual language is the **Paper-Ink
 Engineering Stage**—a bright, tactile, human-annotated stage powered by bespoke
-compositions and `MotionKit` physics. It is independent of the bundled fixed
+compositions and deterministic motion. It is independent of the bundled fixed
 layout template (`assets/player.html` is only the zero-config layout fallback,
 not the limit of the visual style).
 
@@ -74,12 +74,11 @@ Headless rendering blocks all network traffic; use offline fonts only:
   metaphor benefits from a transparent hand-drawn character or doodle, make the
   character participate in the scene's action (pointing, blocking, pulling
   cables)—never stamp it mechanically as a corner watermark.
-- **Paper-ink `MotionKit` execution**: drive bespoke paper stages with the full
-  deterministic primitive set (`spring`, `impact`, `rollingDigits`, `beamPath`,
-  `stackedDeck`, `camera`, `morphPath`, `microBurst`, X-Ray clip masks). Keep
-  all motion inside the paper-and-ink material world (ink beams, clean paper
-  clips, tactile springs—never glowing cyber beams or SVG Gooey on technical
-  diagrams).
+- **Paper-ink motion execution**: author motion natively in HTML, SVG, Canvas,
+  and CSS (see [Motion Inspiration](motion/choreography.md) for optional ideas).
+  Keep every motion inside the paper-and-ink material world—ink beams, clean
+  paper clips, tactile springs, angled ink wipes—never glowing cyber beams or
+  SVG Gooey on technical diagrams.
 
 ## Opt-in Alternative Visual Systems
 

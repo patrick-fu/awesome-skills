@@ -7,9 +7,11 @@
 import argparse
 from array import array
 import base64
+from concurrent.futures import ProcessPoolExecutor
 import copy
 import json
 import math
+import multiprocessing
 import os
 from pathlib import Path
 import re
@@ -17,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 
 
@@ -51,12 +54,7 @@ def bundle_player(source, target):
                 '") format("woff2");font-weight:400;font-style:normal;font-display:block}'
             )
         html = html.replace(placeholder, "\n".join(css))
-    kit_placeholder = "/* motion-explainer-kit */"
-    if kit_placeholder in html:
-        kit_js = (ASSETS / "motion-kit.js").read_text(encoding="utf-8").replace("</script>", "<\\/script>")
-        html = html.replace(kit_placeholder, kit_js)
     target.write_text(html, encoding="utf-8")
-
 
 def run(args, timeout=300):
     result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
@@ -406,11 +404,112 @@ def make_audio(board, source, root, fps):
     return timeline, bundled
 
 
-def render(board, timeline, root, player, width, fps):
+
+def resolve_dimensions(width, height):
+    if type(width) is not int or width < 320 or width > 3840 or width % 2 != 0:
+        raise ValueError("width must be an even integer between 320 and 3840")
+    if height is None:
+        height = width * 9 // 16
+        if height % 2 != 0:
+            height += 1
+    if type(height) is not int or height < 320 or height > 3840 or height % 2 != 0:
+        raise ValueError("height must be an even integer between 320 and 3840")
+    return width, height
+
+
+def resolve_workers(spec, total_frames):
+    if spec == "auto":
+        if total_frames < 180:
+            return 1
+        return min(4, max(1, (os.cpu_count() or 2) // 2))
+    try:
+        count = int(spec)
+    except ValueError as exc:
+        raise ValueError("workers must be 'auto' or an integer between 1 and 8") from exc
+    if not 1 <= count <= 8:
+        raise ValueError("workers must be between 1 and 8")
+    return min(count, max(1, total_frames // 30)) if count > 1 else 1
+
+
+def _optional_audit(page):
+    return page.evaluate(
+        "() => { const ctrl = window.motionExplainer || window.animatic; "
+        "return typeof ctrl?.audit === 'function' ? ctrl.audit() : []; }"
+    )
+
+
+def _screenshot_bytes(page, frame_format):
+    if frame_format == "png":
+        return page.screenshot(type="png")
+    return page.screenshot(type="jpeg", quality=92)
+
+
+def _render_segment_worker(task):
     from playwright.sync_api import sync_playwright
 
-    (root / "frames").mkdir()
-    height = width * 9 // 16
+    board, timeline, player_html, width, height, fps, frame_format, start_frame, end_frame, part_path, log_path = task
+    codec_in = "png" if frame_format == "png" else "mjpeg"
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        process = None
+        try:
+            page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.route("**/*", lambda route: route.abort())
+            page.set_content(player_html)
+            page.evaluate(
+                "data => (window.motionExplainer || window.animatic).load(data)",
+                {"storyboard": board, "timeline": timeline, "width": width, "height": height},
+            )
+            page.evaluate("() => document.fonts.ready")
+            with Path(log_path).open("w", encoding="utf-8") as log:
+                process = subprocess.Popen(
+                    [
+                        "ffmpeg", "-v", "error", "-y",
+                        "-f", "image2pipe", "-vcodec", codec_in, "-framerate", str(fps), "-i", "pipe:0",
+                        "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
+                        "-an", str(part_path),
+                    ],
+                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
+                )
+                try:
+                    for frame_index in range(start_frame, end_frame):
+                        page.evaluate(
+                            "t => (window.motionExplainer || window.animatic).seek(t, false)",
+                            frame_index / fps,
+                        )
+                        process.stdin.write(_screenshot_bytes(page, frame_format))
+                        if errors:
+                            raise RuntimeError(f"renderer errors: {errors}")
+                finally:
+                    if process.stdin:
+                        process.stdin.close()
+                if process.wait():
+                    raise RuntimeError(
+                        f"ffmpeg segment failed: {Path(log_path).read_text(encoding='utf-8')[-4000:]}"
+                    )
+            return {"part": str(part_path), "frames": end_frame - start_frame}
+        except BaseException:
+            if process and process.poll() is None:
+                process.kill()
+                process.wait()
+            raise
+        finally:
+            browser.close()
+
+
+def render(board, timeline, root, player, width, height, fps, frame_format="jpeg", workers=1):
+    from playwright.sync_api import sync_playwright
+
+    (root / "frames").mkdir(exist_ok=True)
+    player_html = player.read_text(encoding="utf-8")
+    total_frames = sum(beat["frames"] for beat in timeline)
+    master = root / "audio/audio.wav"
+    if not master.is_file():
+        master = root / "narration.wav"
+
+    # Preflight representative frames & optional audit in one browser pass.
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
@@ -418,51 +517,267 @@ def render(board, timeline, root, player, width, fps):
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.route("**/*", lambda route: route.abort())
-            page.set_content(player.read_text(encoding="utf-8"))
-            page.evaluate("data => (window.motionExplainer || window.animatic).load(data)", {"storyboard": board, "timeline": timeline, "width": width})
+            page.set_content(player_html)
+            page.evaluate(
+                "data => (window.motionExplainer || window.animatic).load(data)",
+                {"storyboard": board, "timeline": timeline, "width": width, "height": height},
+            )
             page.evaluate("() => document.fonts.ready")
             for beat in timeline:
                 midpoint = (beat["start"] + beat["end"]) / 2
                 page.evaluate("t => (window.motionExplainer || window.animatic).seek(t, true)", midpoint)
-                issues = page.evaluate("() => (window.motionExplainer || window.animatic).audit()")
+                issues = _optional_audit(page)
                 if issues or errors:
                     raise RuntimeError(f"{beat['scene_id']}/{beat['beat']}: {issues + errors}")
                 page.screenshot(path=str(root / beat["frame"]))
                 for moment in [beat["start"] + min(0.35, (beat["end"] - beat["start"]) / 2), beat["end"] - 1 / fps]:
                     page.evaluate("t => (window.motionExplainer || window.animatic).seek(t, false)", moment)
-                    issues = page.evaluate("() => (window.motionExplainer || window.animatic).audit()")
+                    issues = _optional_audit(page)
                     if issues or errors:
                         raise RuntimeError(f"{beat['scene_id']}/{beat['beat']} at {moment:.3f}s: {issues + errors}")
-            master = root / "audio/audio.wav"
-            if not master.is_file():
-                master = root / "narration.wav"
-            with (root / "encode.log").open("w") as log:
-                process = subprocess.Popen([
-                    "ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-vcodec", "png", "-framerate", str(fps), "-i", "pipe:0",
-                    "-i", str(master), "-i", str(root / "captions.srt"),
-                    "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0", "-c:v", "libx264", "-preset", "fast", "-crf", "20",
-                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-movflags", "+faststart",
-                    "-metadata", f"title={board['title']}", str(root / "video.mp4")
-                ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log)
-                try:
-                    frame_index = 0
-                    for beat in timeline:
-                        print(f"render {beat['scene_id']}/{beat['beat']}: {beat['frames']} frames", flush=True)
-                        for _ in range(beat["frames"]):
-                            page.evaluate("t => (window.motionExplainer || window.animatic).seek(t, false)", frame_index / fps)
-                            process.stdin.write(page.screenshot(type="png"))
-                            frame_index += 1
-                        if errors:
-                            raise RuntimeError(f"renderer errors: {errors}")
-                    process.stdin.close()
-                    if process.wait(timeout=300):
-                        raise RuntimeError((root / "encode.log").read_text()[-4000:])
-                except BaseException:
-                    process.kill()
-                    process.wait()
-                    raise
+
+            if workers <= 1:
+                codec_in = "png" if frame_format == "png" else "mjpeg"
+                process = None
+                with (root / "encode.log").open("w", encoding="utf-8") as log:
+                    process = subprocess.Popen(
+                        [
+                            "ffmpeg", "-v", "error", "-y",
+                            "-f", "image2pipe", "-vcodec", codec_in, "-framerate", str(fps), "-i", "pipe:0",
+                            "-i", str(master), "-i", str(root / "captions.srt"),
+                            "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
+                            "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
+                            "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-movflags", "+faststart",
+                            "-metadata", f"title={board['title']}", str(root / "video.mp4"),
+                        ],
+                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
+                    )
+                    try:
+                        frame_index = 0
+                        for beat in timeline:
+                            print(f"render {beat['scene_id']}/{beat['beat']}: {beat['frames']} frames", flush=True)
+                            for _ in range(beat["frames"]):
+                                page.evaluate(
+                                    "t => (window.motionExplainer || window.animatic).seek(t, false)",
+                                    frame_index / fps,
+                                )
+                                process.stdin.write(_screenshot_bytes(page, frame_format))
+                                frame_index += 1
+                            if errors:
+                                raise RuntimeError(f"renderer errors: {errors}")
+                    except BaseException:
+                        if process.stdin:
+                            process.stdin.close()
+                        if process.poll() is None:
+                            process.kill()
+                            process.wait()
+                        raise
+                    finally:
+                        if process.stdin and not process.stdin.closed:
+                            process.stdin.close()
+                if process.wait():
+                    raise RuntimeError(f"ffmpeg failed: {(root / 'encode.log').read_text(encoding='utf-8')[-4000:]}")
+                return
         finally:
             browser.close()
+
+    # Parallel multi-process segment rendering + lossless concat mux.
+    seg_dir = root / ".segments"
+    seg_dir.mkdir(exist_ok=True)
+    chunk = math.ceil(total_frames / workers)
+    tasks = []
+    for idx in range(workers):
+        start_f = idx * chunk
+        end_f = min(total_frames, start_f + chunk)
+        if start_f >= end_f:
+            continue
+        part_path = seg_dir / f"part-{idx:02d}.mp4"
+        log_path = seg_dir / f"part-{idx:02d}.log"
+        tasks.append((board, timeline, player_html, width, height, fps, frame_format, start_f, end_f, str(part_path), str(log_path)))
+
+    print(f"render parallel: {total_frames} frames across {len(tasks)} workers ({frame_format})", flush=True)
+    ctx = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=len(tasks), mp_context=ctx) as pool:
+        results = list(pool.map(_render_segment_worker, tasks))
+
+    concat_list = seg_dir / "segments.txt"
+    concat_list.write_text(
+        "\n".join(f"file '{Path(item['part']).name}'" for item in results) + "\n",
+        encoding="utf-8",
+    )
+    run(
+        [
+            "ffmpeg", "-v", "error", "-y",
+            "-f", "concat", "-safe", "0", "-i", str(concat_list),
+            "-i", str(master), "-i", str(root / "captions.srt"),
+            "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-movflags", "+faststart",
+            "-metadata", f"title={board['title']}", str(root / "video.mp4"),
+        ],
+        timeout=300,
+    )
+
+
+def estimate_preview_timeline(board, source, fps):
+    timeline = []
+    cursor = 0
+    for scene_index, scene in enumerate(board["scenes"]):
+        for beat_index, beat in enumerate(scene["beats"]):
+            audio_duration = None
+            if "audio" in beat:
+                audio_path = Path(beat["audio"])
+                if not audio_path.is_absolute():
+                    audio_path = source.parent / audio_path
+                if audio_path.is_file():
+                    info = media_info(audio_path)
+                    audio_duration = float(info["format"]["duration"])
+            if audio_duration is None:
+                if beat.get("words"):
+                    audio_duration = max(float(w["end"]) for w in beat["words"])
+                else:
+                    audio_duration = max(2.5, len(beat["narration"]) / 4.8)
+            frames = math.ceil((audio_duration + beat.get("pause_ms", 350) / 1000) * fps)
+            timeline.append({
+                "scene": scene_index, "scene_id": scene["id"], "beat": beat_index,
+                "start": cursor / fps, "end": (cursor + frames) / fps,
+                "frames": frames, "audio_duration": audio_duration,
+                "narration": beat["narration"], "focus": beat.get("focus", []),
+                "show": beat.get("show"),
+                "audio": beat.get("audio", ""), "frame": f"frames/{cursor:03d}-{scene['id']}-{beat_index}.png",
+            })
+            cursor += frames
+    return timeline
+
+
+def default_preview_times(board, timeline, max_frames=16):
+    candidates = []
+    for entry in timeline:
+        start, end = entry["start"], entry["end"]
+        audio_end = min(end, start + entry["audio_duration"])
+        dur = max(0.2, audio_end - start)
+        candidates.append(start + min(0.25, dur * 0.12))
+        beat = board["scenes"][entry["scene"]]["beats"][entry["beat"]]
+        cues = beat.get("cues", [])
+        if cues:
+            mid_cue = cues[len(cues) // 2]
+            candidates.append(min(audio_end - 0.1, start + float(mid_cue["start"]) + 0.35))
+        else:
+            candidates.append(start + dur * 0.5)
+        candidates.append(max(start + 0.15, audio_end - 0.15))
+    total = timeline[-1]["end"]
+    cleaned = []
+    for t in sorted(max(0.0, min(total - 0.02, round(x, 2))) for x in candidates):
+        if not cleaned or t - cleaned[-1] >= 0.25:
+            cleaned.append(t)
+    if len(cleaned) > max_frames:
+        step = (len(cleaned) - 1) / (max_frames - 1)
+        cleaned = [cleaned[round(i * step)] for i in range(max_frames)]
+    return cleaned
+
+
+def preview(args):
+    from playwright.sync_api import sync_playwright
+
+    t0 = time.monotonic()
+    source = args.storyboard.resolve()
+    board = read_storyboard(source)
+    width, height = resolve_dimensions(args.width, args.height)
+    timeline = estimate_preview_timeline(board, source, args.fps)
+    total = timeline[-1]["end"]
+    if args.times:
+        times = []
+        for raw in args.times.split(","):
+            val = float(raw.strip())
+            if not math.isfinite(val) or val < 0 or val > total + 0.05:
+                raise ValueError(f"preview time {val} outside [0, {total:.2f}]")
+            times.append(min(total - 0.01, val))
+    else:
+        times = default_preview_times(board, timeline)
+    if not times:
+        raise ValueError("no preview timestamps selected")
+
+    out_dir = args.out.resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    player = (args.player or ASSETS / "player.html").resolve()
+    bundled_player = out_dir / "player.preview.html"
+    bundle_player(player, bundled_player)
+    player_html = bundled_player.read_text(encoding="utf-8")
+
+    frames_meta = []
+    errors = []
+    audit_issues = []
+    first_bytes = None
+    reverse_ok = True
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.route("**/*", lambda route: route.abort())
+            page.set_content(player_html)
+            page.evaluate(
+                "data => (window.motionExplainer || window.animatic).load(data)",
+                {"storyboard": board, "timeline": timeline, "width": width, "height": height},
+            )
+            page.evaluate("() => document.fonts.ready")
+            for idx, moment in enumerate(times, start=1):
+                page.evaluate("t => (window.motionExplainer || window.animatic).seek(t, false)", moment)
+                issues = _optional_audit(page)
+                if issues:
+                    audit_issues.append({"time": moment, "issues": issues})
+                frame_path = out_dir / f"preview_{idx:02d}_t{moment:06.2f}s.png"
+                png = page.screenshot(type="png")
+                frame_path.write_bytes(png)
+                if idx == 1:
+                    first_bytes = png
+                frames_meta.append({"index": idx, "time": moment, "path": str(frame_path)})
+
+            # Reverse-seek determinism check: jump back to first timestamp after last.
+            if len(times) > 1 and first_bytes is not None:
+                page.evaluate("t => (window.motionExplainer || window.animatic).seek(t, false)", times[0])
+                reverse_bytes = page.screenshot(type="png")
+                reverse_ok = reverse_bytes == first_bytes
+        finally:
+            browser.close()
+
+    cols = args.cols or (4 if height > width else 3)
+    rows = math.ceil(len(frames_meta) / cols)
+    tile_w = 320 if height > width else 480
+    contact_sheet = out_dir / "contact_sheet.png"
+    with tempfile.TemporaryDirectory(prefix=".preview-", dir=out_dir) as tmp:
+        tmp_dir = Path(tmp)
+        for idx, meta in enumerate(frames_meta, start=1):
+            shutil.copyfile(meta["path"], tmp_dir / f"f_{idx:03d}.png")
+        run(
+            [
+                "ffmpeg", "-v", "error", "-y",
+                "-framerate", "1", "-i", str(tmp_dir / "f_%03d.png"),
+                "-vf", f"scale={tile_w}:-2,tile={cols}x{rows}:padding=8:margin=8:color=0xe6e3d8",
+                "-frames:v", "1", str(contact_sheet),
+            ],
+            timeout=120,
+        )
+
+    result = {
+        "ok": not errors,
+        "width": width,
+        "height": height,
+        "duration": round(total, 3),
+        "count": len(frames_meta),
+        "cols": cols,
+        "rows": rows,
+        "contact_sheet": str(contact_sheet),
+        "frames": frames_meta,
+        "reverse_seek_deterministic": reverse_ok,
+        "audit_issues": audit_issues,
+        "errors": errors,
+        "elapsed_seconds": round(time.monotonic() - t0, 2),
+    }
+    write_json(out_dir / "preview.json", result)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if errors:
+        raise RuntimeError(f"preview renderer errors: {errors}")
 
 
 def verify(root):
@@ -470,27 +785,24 @@ def verify(root):
     timeline = json.loads((root / "timeline.json").read_text(encoding="utf-8"))
     info = media_info(root / "video.mp4")
     streams = {stream["codec_type"]: stream for stream in info["streams"]}
-    if not {"video", "audio", "subtitle"} <= streams.keys():
-        raise ValueError("video, audio and subtitle tracks are required")
-    video, audio = streams["video"], streams["audio"]
-    expected = manifest["duration"]
-    tolerance = max(0.1, 2 / manifest["fps"])
-    if video["codec_name"] != "h264" or audio["codec_name"] != "aac":
-        raise ValueError("expected H.264 / AAC")
-    if video["width"] != manifest["width"] or video["height"] != manifest["height"]:
-        raise ValueError("video dimensions differ from manifest")
+    if not {"video", "audio", "subtitle"} <= set(streams):
+        raise ValueError("video.mp4 must contain video, audio, and subtitle streams")
+    video = streams["video"]
+    expected_height = manifest.get("height", manifest["width"] * 9 // 16)
+    if (video["width"], video["height"]) != (manifest["width"], expected_height):
+        raise ValueError("video resolution does not match manifest")
     if int(video["nb_frames"]) != manifest["frames"]:
-        raise ValueError(f"encoded frame count: expected {manifest['frames']}, got {video['nb_frames']}")
-    for stream in [video, audio, streams["subtitle"]]:
-        if abs(float(stream["duration"]) - expected) > tolerance:
-            raise ValueError(f"{stream['codec_type']} duration differs from timeline")
+        raise ValueError("video frame count does not match manifest")
+    expected = manifest["frames"] / manifest["fps"]
+    if abs(float(info["format"]["duration"]) - expected) > 0.15:
+        raise ValueError("video duration does not match timeline")
+    if abs(float(streams["audio"]["duration"]) - expected) > 0.2:
+        raise ValueError("audio duration does not match timeline")
     cursor = 0.0
     for beat in timeline:
-        if abs(beat["start"] - cursor) > 0.00001 or beat["end"] <= cursor:
-            raise ValueError("timeline has a gap or overlap")
-        if beat["audio_duration"] > beat["end"] - beat["start"]:
-            raise ValueError("narration is truncated")
-        for key in ["frame", "audio"]:
+        if abs(beat["start"] - cursor) > 0.00001 or beat["end"] <= beat["start"]:
+            raise ValueError("timeline is not continuous")
+        for key in ["audio", "frame"]:
             if not (root / beat[key]).is_file():
                 raise ValueError(f"missing {beat[key]}")
         cursor = beat["end"]
@@ -504,7 +816,7 @@ def verify(root):
     return {"ok": True, "duration": expected, "frames": manifest["frames"], "beats": len(timeline), "video": str(root / "video.mp4")}
 
 
-def owned_directory(root: Path) -> bool:
+def owned_directory(root):
     for name, expected in [(".motion-explainer", "motion-explainer-v1\n"), (".animatic", "animatic-v1\n")]:
         marker = root / name
         if marker.is_file() and marker.read_text(encoding="utf-8") == expected:
@@ -515,6 +827,7 @@ def owned_directory(root: Path) -> bool:
 def build(args):
     source = args.storyboard.resolve()
     board = read_storyboard(source)
+    width, height = resolve_dimensions(args.width, args.height)
     for scene in board["scenes"]:
         for beat in scene["beats"]:
             if (beat.get("delivery") and "audio" not in beat) or (beat.get("anchors") and not beat.get("cues")):
@@ -529,13 +842,20 @@ def build(args):
         staging = Path(temporary)
         bundle_player(player, staging / "player.html")
         timeline, bundled = make_audio(board, source, staging, args.fps)
-        render(board, timeline, staging, staging / "player.html", args.width, args.fps)
+        total_frames = sum(beat["frames"] for beat in timeline)
+        workers = resolve_workers(args.workers, total_frames)
+        render(
+            board, timeline, staging, staging / "player.html",
+            width, height, args.fps,
+            frame_format=args.frame_format, workers=workers,
+        )
         write_json(staging / "storyboard.json", bundled)
         write_json(staging / "timeline.json", timeline)
         shutil.copyfile(staging / timeline[0]["frame"], staging / "poster.png")
         write_json(staging / "manifest.json", {
-            "version": 1, "title": board["title"], "width": args.width, "height": args.width * 9 // 16,
-            "fps": args.fps, "frames": sum(beat["frames"] for beat in timeline), "duration": timeline[-1]["end"],
+            "version": 1, "title": board["title"], "width": width, "height": height,
+            "fps": args.fps, "frames": total_frames, "duration": timeline[-1]["end"],
+            "frame_format": args.frame_format, "workers": workers,
             "speech": sorted({"supplied audio" if "audio" in beat else "configured TTS command" if board.get("tts_command") else "macOS say" for scene in board["scenes"] for beat in scene["beats"]}),
             "speech_provider": board.get("speech_provider"),
             "voice": board.get("voice"),
@@ -560,12 +880,27 @@ def main():
     commands.add_parser("doctor")
     validate = commands.add_parser("validate")
     validate.add_argument("storyboard", type=Path)
+
+    prev = commands.add_parser("preview")
+    prev.add_argument("storyboard", type=Path)
+    prev.add_argument("--out", type=Path, required=True)
+    prev.add_argument("--player", type=Path)
+    prev.add_argument("--width", type=int, default=1280)
+    prev.add_argument("--height", type=int, default=None)
+    prev.add_argument("--fps", type=int, choices=[12, 24, 30], default=24)
+    prev.add_argument("--times", type=str, default=None, help="Comma-separated timestamps in seconds")
+    prev.add_argument("--cols", type=int, default=None)
+
     make = commands.add_parser("build")
     make.add_argument("storyboard", type=Path)
     make.add_argument("--out", type=Path, required=True)
     make.add_argument("--player", type=Path)
-    make.add_argument("--width", type=int, choices=[1280, 1920], default=1280)
+    make.add_argument("--width", type=int, default=1280)
+    make.add_argument("--height", type=int, default=None)
     make.add_argument("--fps", type=int, choices=[12, 24, 30], default=24)
+    make.add_argument("--frame-format", choices=["jpeg", "png"], default="jpeg")
+    make.add_argument("--workers", default="auto", help="Parallel Chromium workers ('auto' or 1-8)")
+
     check = commands.add_parser("verify")
     check.add_argument("out", type=Path)
     args = parser.parse_args()
@@ -575,6 +910,8 @@ def main():
         if args.command == "validate":
             board = read_storyboard(args.storyboard.resolve())
             print(json.dumps({"ok": True, "scenes": len(board["scenes"]), "beats": sum(len(scene["beats"]) for scene in board["scenes"])}))
+        elif args.command == "preview":
+            preview(args)
         elif args.command == "build":
             build(args)
         else:

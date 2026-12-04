@@ -3,7 +3,7 @@
 Every doodle is a plain JSON object rendered by `scripts/render_doodle.py` into
 a crisp PNG (RGB8 or RGBA8), a standalone interactive HTML5 Canvas, a chromeless
 `--embed` snippet (imperative or `--declarative`), or via the reusable
-`--runtime-js` browser library (`window.ClumsyDoodle`, ~18.6 KB uncompressed).
+`--runtime-js` browser library (`window.ClumsyDoodle`).
 
 CLI shorthand: positional `spec.json` and `-o out.png` are standard; `--spec` /
 `--in` (for `spec`) and `--out` (for `-o`) are also accepted as aliases.
@@ -12,9 +12,9 @@ CLI shorthand: positional `spec.json` and `-o out.png` are standard; `--spec` /
 
 ```json
 {
-  "width": 220,
-  "height": 200,
-  "scale": 3,
+  "width": 500,
+  "height": 500,
+  "scale": 2,
   "preset": "neat-rough",
   "medium": "mspaint",
   "bg": "transparent",
@@ -23,13 +23,12 @@ CLI shorthand: positional `spec.json` and `-o out.png` are standard; `--spec` /
 }
 ```
 
-- `width`, `height`: internal canvas grid. Defaults to `240×240` for `toddler` /
-  `clumsy`, and `440×340` (or `440×440`) for `sketch`. For recognizable
-  embedded character stickers, keep the internal grid at **`180–260px`** and
-  scale display size with CSS/SVG; grids below `160px` trigger automatic
-  jitter/slop tempering (disable with `"rawScale": true`).
-- `scale`: PNG integer upscale factor. Defaults to `4` when `width < 400`, or
-  `2` when `width >= 400`.
+- `width`, `height` set the internal canvas grid. Both default to `500` at every
+  fidelity. Use **`400–500px`** for recognizable embedded stickers and size the
+  display with CSS or SVG. Below `160px`, `toddler` and `clumsy` temper
+  jitter and slop unless `"rawScale": true`.
+- `scale` sets integer nearest-neighbor PNG upscaling. It defaults to `2` for
+  widths of `400px` or more (a default `1000×1000` PNG) and `4` for narrower canvases.
 - `fidelity`: `"toddler"` | `"clumsy"` (default) | `"sketch"`.
 - `medium`: `"mspaint"` (default) | `"pencil"` | `"crayon"`.
 - `color`: `"full"` (default) | `"accent"` (grayscale except ops with `"accent": true`) | `"mono"` (pure grayscale).
@@ -74,16 +73,38 @@ Ops execute in strict array order (back-to-front painter's algorithm).
 - **`dot`**: `{ "op": "dot", "x": 105, "y": 96, "size": 5, "color": "#111111" }`
 
 ### 3. Text Labels & Speech Bubbles
-- **`label`**: `{ "op": "label", "x": 70, "y": 61, "text": "9:41", "scale": 2, "fontSize": 12, "align": "left", "mono": true, "color": "#111111" }`
-  - PNG mode uses `scale` (1–4) with the built-in 5×7 ASCII bitmap font; HTML/embed mode uses `fontSize` (or `scale * 7`) with full Unicode/CJK font support.
-- **`bubble`**: `{ "op": "bubble", "x": 140, "y": 16, "w": 84, "h": 34, "tail": [132, 62], "text": "IT'S FINE", "fill": "#e8f5e9", "color": "#237a4b" }`
-  - Automatically lays an opaque base fill when `"bg": "transparent"` is active so bubbles stay readable over colored backgrounds.
+- **`label`** anchors a single line of text at `x`, `y` (top of the ink). Set
+  `align` to `"left"` (default), `"center"`, or `"right"`.
+  `{ "op": "label", "x": 70, "y": 61, "text": "你好, world!", "fontSize": 22 }`
+- **`bubble`** centers the text horizontally and vertically. Set `textColor`
+  to override the stroke color. Transparent canvases use an opaque bubble base.
+  `{ "op": "bubble", "x": 140, "y": 16, "w": 160, "h": 50, "tail": [132, 62], "text": "没问题 OK" }`
+
+Both ops use `fontSize` in internal pixels when supplied. Otherwise font size
+is `scale * 11`, with `scale: 2` giving `22px`.
+
+- On macOS, PNG text uses CoreText and defaults to **HanziPen SC W5**
+  (`HanziPenSC-W5`) for Unicode, including mixed Chinese and English. If
+  unavailable, it tries `HannotateSC-W7`, `HannotateSC-W5`, `STKaitiSC-Bold`,
+  and `PingFangSC-Semibold` in order.
+- Omit `font` or use `"hand"` / `"hanzipen"` for the default. Other aliases
+  are `"hannotate"` (`HannotateSC-W7`), `"wawati"` (`DFWaWaSC-W5`),
+  `"lingwai"` (`MLingWaiMedium-SC`), and `"kaiti"` (`STKaitiSC-Bold`).
+  macOS PNG accepts explicit PostScript names and `.ttf` / `.otf` paths
+  (relative to the working directory).
+- Set `font: "pixel"` for the 5×7 ASCII bitmap. Its `scale` is the size of
+  each bitmap cell and defaults to `2` for labels and `1` for bubbles.
+  If supplied, `fontSize` sets the approximate height rounded to whole cells.
+  PNG falls back to the bitmap if CoreText or the system fonts are unavailable.
+- HTML and embeds use the browser's installed fonts, with HanziPen SC first by
+  default. They accept the aliases and installed CSS family names. On HTML
+  labels, `mono: true` without `font` selects the legacy monospace stack.
 
 ## Delivery Recipes
 
 ### 1. Transparent MS Paint Character Sticker (`neat-rough + mspaint + transparent`)
 See `assets/examples/chef-sticker-transparent.json`:
-1. Set `"width": 200–260`, `"height": 170–220`, `"preset": "neat-rough"`, `"medium": "mspaint"`, `"bg": "transparent"`.
+1. Use a `400–500px` internal grid with `"preset": "neat-rough"`, `"medium": "mspaint"`, and `"bg": "transparent"`.
 2. Lay opaque bases first (`solidPoly` for body/apron, `solidEllipse` for head, `#ffffff` eye whites, and hat) so inner whites stay 100% solid on any card background.
 3. Layer `fillEllipse` / `fillPoly` jagged MS Paint coloring on top of key zones for authentic mouse-scribble texture, then draw `2.2–2.8px` shaky outlines and googly eyes.
 4. Quick RGBA integrity check (verifies PNG color type `6`, outer corner `alpha=0`, and interior white `alpha=255` with zero third-party deps):
@@ -127,7 +148,7 @@ only the rendered glyphs into an inline `@font-face` WOFF2 (check final SVG byte
 budget before upload).
 
 ### 3. Multi-Canvas HTML Pages (Two Exact Integration Patterns)
-Export the shared runtime once (~18.6 KB uncompressed):
+Export the shared runtime once:
 ```bash
 python3 scripts/render_doodle.py --runtime-js clumsy-doodle-runtime.js
 ```

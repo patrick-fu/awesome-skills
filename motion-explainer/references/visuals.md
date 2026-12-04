@@ -55,9 +55,13 @@ does **not** mean switching to a full-screen dark canvas:
 
 Headless rendering blocks all network traffic; use offline fonts only:
 
-- **Handwritten reading voice** (`/* motion-explainer-fonts */`, bundled
-  `LXGW WenKai Lite` Latin + CJK subsets, SIL OFL 1.1): verdict titles,
-  hand-annotated callouts, diagram labels, and word-synced captions.
+- **Handwritten reading voice** (`"HanziPen SC", "Hannotate SC",
+  "Motion Hand", "Kaiti SC", "PingFang SC", sans-serif`): uses macOS
+  `HanziPen SC` / `Hannotate SC` first for natural pen-on-paper mixed CJK/Latin
+  lettering, falling back cleanly to bundled `LXGW WenKai Lite` (`Motion Hand`,
+  inlined via `/* motion-explainer-fonts */`, SIL OFL 1.1) on Linux/Windows or
+  hosts without system handwriting fonts. Use for verdict titles, hand-annotated
+  callouts, diagram labels, and word-synced captions.
 - **Monospace precision voice** (`SF Mono`, `SFMono-Regular`, `Consolas` with
   `font-variant-numeric: tabular-nums`): code, file paths, versions, logs, and
   rolling numeric metrics.

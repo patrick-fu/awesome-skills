@@ -1,11 +1,13 @@
-/* paper-ink-style · base.css v1.5.0
+/* paper-ink-style · base.css v1.6.0
    The vocabulary of Patrick Fu's personal visual language: paper-and-pencil
    engineering whiteboard (pencil-line rough cards, marker highlights, sticky
    notes and tape, hand-annotated diagrams). This is a style guide, not a
    template: take the words you need, keep the hand.
    Deliverables are single-file by default: inline this sheet in a <style>
-   block; embed the font subsets when their size is acceptable, otherwise let
-   the system Kai fallbacks speak.
+   block; macOS prefers HanziPen SC / Hannotate SC natively, while bundled
+   LXGW WenKai Lite subsets (or system Kai) cover cross-platform fallbacks.
+   v1.6.0: prioritize HanziPen SC / Hannotate SC ahead of LXGW WenKai Lite in
+   --pvl-font-display for natural mixed CJK/Latin pen handwriting.
    v1.5.0: optional .pvl-doodle pixel-scribble illustration frame
    (paired with on-demand assets/snippets/scribble-canvas.html).
    v1.4.0: underdamped --pvl-ease-spring + interpolate-size:allow-keywords;
@@ -47,7 +49,7 @@
   --pvl-note-blue:#e3f2fdf2;
   --pvl-note-green:#e8f5e9f2;
   /* three type voices */
-  --pvl-font-display:"LXGW WenKai Lite","Kaiti SC","STKaiti",cursive;
+  --pvl-font-display:"HanziPen SC","Hannotate SC","LXGW WenKai Lite","Kaiti SC","STKaiti",cursive;
   /* reading voice: handwritten by default; dense scan surfaces switch to sans */
   --pvl-font-body:var(--pvl-font-display);
   --pvl-font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;

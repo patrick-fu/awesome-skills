@@ -49,7 +49,7 @@ structure on the Web, reproduce parameters elsewhere.
 | reading layers | density | plain vs technical layer | `html:not([data-density="tech"]) .pvl-tech-only{display:none}` | `.pvl-tech-only`, `[data-density]` |
 | whole-card expand | core | deep layer on click | body shows on `aria-expanded="true"`; hover leaves layout untouched | `.pvl-expand` + `aria-expanded` |
 
-Type voices: handwritten face (`LXGW WenKai Lite` + system Kai fallback) is
+Type voices: handwritten face (`HanziPen SC` → `Hannotate SC` → bundled `LXGW WenKai Lite` → system Kai fallback) is
 the reading voice — titles, annotations and body all speak it. System sans
 appears only inside realistic device frames and on dense scan surfaces
 (`<html data-dense="true">`). Mono speaks for precise objects (versions, files,

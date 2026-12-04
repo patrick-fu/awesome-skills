@@ -10,11 +10,14 @@ properties and classes.
   with the existing `--pvl-*` tokens. Split into separate files or integrate
   into an existing stylesheet only when the reader asks or the host codebase
   needs it. A new reusable component joins `base.css` with a version bump.
-- **Handwritten fonts**: embed the subsets from `assets/fonts/` (SIL OFL) as
-  `data:font/woff2;base64,...` URIs when their size (~1.1 MB encoded) fits the
-  delivery context, or drop the relative `url("fonts/...")` `@font-face` rules
-  so `--pvl-font-display` falls back cleanly to system Kai
-  (`"Kaiti SC","STKaiti",cursive`) with no broken local requests.
+- **Handwritten fonts**: `--pvl-font-display` prioritizes macOS system
+  `HanziPen SC` and `Hannotate SC` first for natural mixed CJK/Latin pen
+  handwriting. Embed the `LXGW WenKai Lite` subsets from `assets/fonts/`
+  (SIL OFL, ~1.1 MB encoded) as `data:font/woff2;base64,...` URIs when
+  cross-platform offline fidelity matters; otherwise drop the relative
+  `url("fonts/...")` `@font-face` rules so hosts without macOS handwriting
+  fonts fall back cleanly to system Kai (`"Kaiti SC","STKaiti",cursive`)
+  with no broken local requests.
 - **Embedded media**: downscale and compress images or other binary assets to
   fit their rendered viewport slot (for example, sizing a card or partial-width
   image around ~600–800 px rather than embedding raw 4K sources) before

@@ -23,12 +23,12 @@ CLI shorthand: positional `spec.json` and `-o out.png` are standard; `--spec` /
 }
 ```
 
-- `width`, `height` set the internal canvas grid. Both default to `500` at every
-  fidelity. Use **`400–500px`** for recognizable embedded stickers and size the
-  display with CSS or SVG. Below `160px`, `toddler` and `clumsy` temper
-  jitter and slop unless `"rawScale": true`.
-- `scale` sets integer nearest-neighbor PNG upscaling. It defaults to `2` for
-  widths of `400px` or more (a default `1000×1000` PNG) and `4` for narrower canvases.
+- `width` and `height` set the logical canvas in pixels and each default to
+  `500` at every fidelity. Set them explicitly when the composition needs a
+  different aspect ratio. Size the display with CSS or SVG.
+- `scale` sets integer PNG upscaling for the CLI and the HTML download button.
+  It defaults to `2`, producing a `1000×1000` PNG from the default canvas.
+  The Python CLI uses nearest-neighbor upscaling.
 - `fidelity`: `"toddler"` | `"clumsy"` (default) | `"sketch"`.
 - `medium`: `"mspaint"` (default) | `"pencil"` | `"crayon"`.
 - `color`: `"full"` (default) | `"accent"` (grayscale except ops with `"accent": true`) | `"mono"` (pure grayscale).
@@ -80,31 +80,32 @@ Ops execute in strict array order (back-to-front painter's algorithm).
   to override the stroke color. Transparent canvases use an opaque bubble base.
   `{ "op": "bubble", "x": 140, "y": 16, "w": 160, "h": 50, "tail": [132, 62], "text": "没问题 OK" }`
 
-Both ops use `fontSize` in internal pixels when supplied. Otherwise font size
-is `scale * 11`, with `scale: 2` giving `22px`.
+Both ops take `fontSize` in logical canvas pixels. The defaults are `24` for
+labels and `20` for bubbles. Bubbles center the measured ink bounds on both
+axes. Leave room around the text when sizing the bubble.
 
-- On macOS, PNG text uses CoreText and defaults to **HanziPen SC W5**
-  (`HanziPenSC-W5`) for Unicode, including mixed Chinese and English. If
-  unavailable, it tries `HannotateSC-W7`, `HannotateSC-W5`, `STKaitiSC-Bold`,
-  and `PingFangSC-Semibold` in order.
-- Omit `font` or use `"hand"` / `"hanzipen"` for the default. Other aliases
-  are `"hannotate"` (`HannotateSC-W7`), `"wawati"` (`DFWaWaSC-W5`),
-  `"lingwai"` (`MLingWaiMedium-SC`), and `"kaiti"` (`STKaitiSC-Bold`).
-  macOS PNG accepts explicit PostScript names and `.ttf` / `.otf` paths
-  (relative to the working directory).
-- Set `font: "pixel"` for the 5×7 ASCII bitmap. Its `scale` is the size of
-  each bitmap cell and defaults to `2` for labels and `1` for bubbles.
-  If supplied, `fontSize` sets the approximate height rounded to whole cells.
-  PNG falls back to the bitmap if CoreText or the system fonts are unavailable.
-- HTML and embeds use the browser's installed fonts, with HanziPen SC first by
-  default. They accept the aliases and installed CSS family names. On HTML
-  labels, `mono: true` without `font` selects the legacy monospace stack.
+- PNG on macOS uses CoreText. Its default font for Chinese and English is
+  **HanziPen SC W5** (`HanziPenSC-W5`). Missing fonts and glyphs fall back in
+  order to `HannotateSC-W7`, `HannotateSC-W5`, `STKaitiSC-Bold`, and
+  `PingFangSC-Semibold`.
+- HTML uses the browser font stack
+  `"HanziPen SC","Hannotate SC","Kaiti SC","PingFang SC",sans-serif`.
+- `font` accepts the aliases `hanzipen`, `hannotate`, `wawati`, `lingwai`,
+  `kaiti`, `chalkboard`, `noteworthy`, and `marker`, an installed PostScript
+  name, or a `.ttf` / `.otf` path. The CLI resolves local paths from its
+  working directory and bundles font files into HTML and embeds. With the
+  standalone JS runtime, font file URLs must be loadable by the browser.
+- Set `mono: true` to select `Menlo-Bold` on macOS or
+  `ui-monospace,Menlo,monospace` in HTML. This takes precedence over `font`
+  for labels and bubbles.
+- When CoreText is unavailable, PNG draws single-line ASCII glyphs with the
+  built-in brush. Unsupported characters render as `?`.
 
 ## Delivery Recipes
 
 ### 1. Transparent MS Paint Character Sticker (`neat-rough + mspaint + transparent`)
 See `assets/examples/chef-sticker-transparent.json`:
-1. Use a `400–500px` internal grid with `"preset": "neat-rough"`, `"medium": "mspaint"`, and `"bg": "transparent"`.
+1. Start with the default canvas, `"preset": "neat-rough"`, and `"bg": "transparent"`.
 2. Lay opaque bases first (`solidPoly` for body/apron, `solidEllipse` for head, `#ffffff` eye whites, and hat) so inner whites stay 100% solid on any card background.
 3. Layer `fillEllipse` / `fillPoly` jagged MS Paint coloring on top of key zones for authentic mouse-scribble texture, then draw `2.2–2.8px` shaky outlines and googly eyes.
 4. Quick RGBA integrity check (verifies PNG color type `6`, outer corner `alpha=0`, and interior white `alpha=255` with zero third-party deps):

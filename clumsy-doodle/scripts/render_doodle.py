@@ -10,13 +10,14 @@ Orthogonal dials:
   - fidelity: toddler | clumsy | sketch
   - medium:   mspaint | pencil | crayon
   - color:    full    | accent | mono
-Shortcut presets (backward-compatible):
+Shortcut presets:
   - clumsy, messy, crayon, cursed, neat-rough, pencil-sketch
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import ctypes as ct
 import html as html_mod
 import json
@@ -33,6 +34,9 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 RGB = Tuple[int, int, int]
 DEFAULT_DIM = 500
+DEFAULT_SCALE = 2
+LABEL_FONT_SIZE = 24
+BUBBLE_FONT_SIZE = 20
 
 FIDELITIES: Dict[str, Dict[str, object]] = {
     "toddler": {
@@ -113,72 +117,6 @@ NAMED_COLORS: Dict[str, str] = {
 
 TRANSPARENT_BG_VALUES = {"transparent", "none", "clear"}
 
-# Crisp 5x7 ASCII pixel font (rows of 5 bits, MSB on left)
-FONT_5X7: Dict[str, Tuple[int, ...]] = {
-    "A": (0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001),
-    "B": (0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110),
-    "C": (0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110),
-    "D": (0b11100, 0b10010, 0b10001, 0b10001, 0b10001, 0b10010, 0b11100),
-    "E": (0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111),
-    "F": (0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000),
-    "G": (0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110),
-    "H": (0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001),
-    "I": (0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110),
-    "J": (0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100),
-    "K": (0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001),
-    "L": (0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111),
-    "M": (0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001),
-    "N": (0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001),
-    "O": (0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110),
-    "P": (0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000),
-    "Q": (0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101),
-    "R": (0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001),
-    "S": (0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110),
-    "T": (0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100),
-    "U": (0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110),
-    "V": (0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100),
-    "W": (0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001),
-    "X": (0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001),
-    "Y": (0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100),
-    "Z": (0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111),
-    "0": (0b01110, 0b10011, 0b10101, 0b10101, 0b11001, 0b10001, 0b01110),
-    "1": (0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110),
-    "2": (0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111),
-    "3": (0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110),
-    "4": (0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010),
-    "5": (0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110),
-    "6": (0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110),
-    "7": (0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000),
-    "8": (0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110),
-    "9": (0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100),
-    " ": (0, 0, 0, 0, 0, 0, 0),
-    "!": (0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100),
-    "?": (0b01110, 0b10001, 0b00001, 0b00110, 0b00100, 0b00000, 0b00100),
-    ".": (0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100),
-    ",": (0b00000, 0b00000, 0b00000, 0b00000, 0b00100, 0b00100, 0b01000),
-    ":": (0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000),
-    ";": (0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b01000),
-    "-": (0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000),
-    "+": (0b00000, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0b00000),
-    "=": (0b00000, 0b00000, 0b11111, 0b00000, 0b11111, 0b00000, 0b00000),
-    "/": (0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000),
-    "'": (0b00100, 0b00100, 0b01000, 0b00000, 0b00000, 0b00000, 0b00000),
-    '"': (0b01010, 0b01010, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000),
-    "(": (0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010),
-    ")": (0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000),
-    "<": (0b00010, 0b00100, 0b01000, 0b10000, 0b01000, 0b00100, 0b00010),
-    ">": (0b01000, 0b00100, 0b00010, 0b00001, 0b00010, 0b00100, 0b01000),
-    "_": (0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111),
-    "#": (0b01010, 0b11111, 0b01010, 0b01010, 0b11111, 0b01010, 0b00000),
-    "$": (0b00100, 0b01111, 0b10100, 0b01110, 0b00101, 0b11110, 0b00100),
-    "%": (0b11001, 0b11010, 0b00010, 0b00100, 0b01000, 0b01011, 0b10011),
-    "@": (0b01110, 0b10001, 0b10111, 0b10101, 0b10110, 0b10000, 0b01110),
-    "&": (0b01100, 0b10010, 0b10100, 0b01000, 0b10101, 0b10010, 0b01101),
-    "*": (0b00000, 0b10101, 0b01110, 0b11111, 0b01110, 0b10101, 0b00000),
-    "~": (0b00000, 0b00000, 0b01001, 0b10110, 0b00000, 0b00000, 0b00000),
-}
-
-
 def clamp_byte(v: float) -> int:
     return 0 if v < 0 else (255 if v > 255 else int(v))
 
@@ -234,26 +172,12 @@ def resolve_style(spec: Dict[str, object]) -> Dict[str, object]:
         "step": float(fid["step"]),
         "pixelated": bool(fid["pixelated"]),
         "auto_double": bool(p.get("auto_double", False)),
-        "small_canvas_scale": 1.0,
     }
     # Apply preset-specific fine tuning only when fidelity/medium weren't explicitly overridden
     if not spec.get("fidelity") and not spec.get("medium"):
         for k in ("jitter", "slop", "spacing", "wobble", "overshoot"):
             if k in p:
                 style[k] = float(p[k])
-
-    # Small-canvas guardrail: absolute pixel jitter/slop is tuned for >=200px grids.
-    # Auto-temper on tiny canvases (<160px) unless caller passes rawScale: true or explicit overrides.
-    w = int(spec.get("width", DEFAULT_DIM))
-    h = int(spec.get("height", DEFAULT_DIM))
-    min_dim = min(w, h)
-    if fidelity_name in ("clumsy", "toddler") and min_dim < 160 and not spec.get("rawScale"):
-        factor = max(0.55, min_dim / 200.0)
-        style["small_canvas_scale"] = factor
-        style["jitter"] = round(float(style["jitter"]) * factor, 3)
-        style["slop"] = round(float(style["slop"]) * factor, 3)
-        style["overshoot"] = round(float(style["overshoot"]) * factor, 3)
-        style["wobble"] = round(float(style["wobble"]) * max(0.65, factor), 4)
 
     # Allow explicit top-level numeric overrides
     for k in ("jitter", "slop", "spacing", "wobble", "overshoot", "step"):
@@ -335,13 +259,114 @@ HANDWRITING_FONTS = (
     "HanziPenSC-W5", "HannotateSC-W7", "HannotateSC-W5",
     "STKaitiSC-Bold", "PingFangSC-Semibold",
 )
+FONT_FILE_SUFFIXES = {".ttf", ".otf"}
 FONT_ALIASES = {
-    "hand": HANDWRITING_FONTS[0],
-    "hanzipen": HANDWRITING_FONTS[0],
-    "hannotate": "HannotateSC-W7",
-    "wawati": "DFWaWaSC-W5",
-    "lingwai": "MLingWaiMedium-SC",
-    "kaiti": "STKaitiSC-Bold",
+    "hanzipen": ("HanziPenSC-W5", "HanziPen SC"),
+    "hannotate": ("HannotateSC-W7", "Hannotate SC"),
+    "wawati": ("DFWaWaSC-W5", "Wawati SC"),
+    "lingwai": ("MLingWaiMedium-SC", "LingWai SC"),
+    "kaiti": ("STKaitiSC-Bold", "Kaiti SC"),
+    "chalkboard": ("ChalkboardSE-Regular", "Chalkboard SE"),
+    "noteworthy": ("Noteworthy-Bold", "Noteworthy"),
+    "marker": ("MarkerFelt-Thin", "Marker Felt"),
+}
+
+# Each pair is an (x, y) point on a seven-unit cap height. "/" lifts the pen.
+ASCII_STROKES = {
+    "A": "07 30 67 / 15 55",
+    "B": "07 00 40 61 62 43 03 / 43 64 66 47 07",
+    "C": "61 40 20 02 05 27 47 66",
+    "D": "07 00 30 52 65 47 07",
+    "E": "60 00 07 67 / 04 44",
+    "F": "60 00 07 / 04 44",
+    "G": "61 40 20 02 05 27 47 65 64 34",
+    "H": "00 07 / 60 67 / 04 64",
+    "I": "10 50 / 30 37 / 17 57",
+    "J": "20 60 65 47 17 05",
+    "K": "00 07 / 60 04 67",
+    "L": "00 07 67",
+    "M": "07 00 34 60 67",
+    "N": "07 00 67 60",
+    "O": "20 40 62 65 47 27 05 02 20",
+    "P": "07 00 40 61 63 44 04",
+    "Q": "20 40 62 65 47 27 05 02 20 / 34 68",
+    "R": "07 00 40 61 63 44 04 / 34 67",
+    "S": "61 40 20 01 02 23 54 65 66 47 17 06",
+    "T": "00 60 / 30 37",
+    "U": "00 05 17 47 65 60",
+    "V": "00 37 60",
+    "W": "00 17 34 57 60",
+    "X": "00 67 / 60 07",
+    "Y": "00 34 60 / 34 37",
+    "Z": "00 60 07 67",
+    "a": "53 33 14 06 17 37 56 53 57",
+    "b": "00 07 / 05 23 43 54 56 47 27 06",
+    "c": "54 43 23 04 06 27 47",
+    "d": "60 67 / 65 43 23 14 06 17 37 66",
+    "e": "05 55 54 43 23 04 06 27 47 56",
+    "f": "50 30 21 27 / 03 53",
+    "g": "53 33 14 06 17 37 56 53 58 49 19",
+    "h": "00 07 / 05 23 43 54 57",
+    "i": "31 / 33 37",
+    "j": "41 / 43 48 39 19",
+    "k": "00 07 / 53 05 57",
+    "l": "30 36 47",
+    "m": "03 07 / 04 13 23 34 37 / 34 43 53 64 67",
+    "n": "03 07 / 05 23 43 54 57",
+    "o": "23 43 54 56 47 27 06 04 23",
+    "p": "03 09 / 05 23 43 54 56 47 27 06",
+    "q": "53 59 / 54 43 23 04 06 17 37 56",
+    "r": "03 07 / 05 23 43",
+    "s": "53 23 04 25 46 37 07",
+    "t": "30 36 47 / 13 53",
+    "u": "03 06 17 37 56 / 53 57",
+    "v": "03 37 63",
+    "w": "03 17 35 57 63",
+    "x": "03 57 / 53 07",
+    "y": "03 37 / 63 37 19",
+    "z": "03 53 07 57",
+    "0": "20 40 62 65 47 27 05 02 20",
+    "1": "12 30 37 / 17 57",
+    "2": "01 20 40 61 63 07 67",
+    "3": "01 20 40 61 62 43 23 / 43 64 66 47 27 06",
+    "4": "40 05 65 / 40 47",
+    "5": "60 00 03 43 64 66 47 17 06",
+    "6": "51 40 20 02 05 17 47 66 64 43 23 04",
+    "7": "00 60 27",
+    "8": "20 40 61 62 23 04 06 27 47 66 64 43 02 01 20",
+    "9": "65 46 26 04 02 20 40 62 65 47 27",
+    "!": "30 35 / 37",
+    '"': "20 22 / 40 42",
+    "#": "20 17 / 50 47 / 02 62 / 05 65",
+    "$": "61 40 20 01 02 23 54 65 66 47 17 06 / 30 37",
+    "%": "07 60 / 01 10 21 12 01 / 46 55 66 57 46",
+    "&": "67 12 11 20 40 51 52 04 06 17 37 55",
+    "'": "30 22",
+    "(": "50 32 35 57",
+    ")": "10 32 35 17",
+    "*": "11 53 / 13 51 / 30 34",
+    "+": "04 64 / 32 36",
+    ",": "37 28",
+    "-": "14 54",
+    ".": "37",
+    "/": "07 60",
+    ":": "33 / 36",
+    ";": "33 / 36 27",
+    "<": "51 13 55",
+    "=": "13 53 / 15 55",
+    ">": "11 53 15",
+    "?": "01 20 40 61 62 34 35 / 37",
+    "@": "54 43 23 15 36 56 64 62 40 20 02 06 27 57",
+    "[": "50 30 37 57",
+    "\\": "00 67",
+    "]": "10 30 37 17",
+    "^": "02 30 62",
+    "_": "08 68",
+    "`": "20 31",
+    "{": "50 31 33 24 35 36 57",
+    "|": "30 38",
+    "}": "10 31 33 44 35 36 17",
+    "~": "04 13 23 44 54 63",
 }
 
 
@@ -365,6 +390,7 @@ class CoreText:
             ("CFEqual", ct.c_bool, ptr, ptr),
             ("CFStringCreateWithBytes", ptr, ptr, ct.c_char_p, index, uint, ct.c_bool),
             ("CFURLCreateFromFileSystemRepresentation", ptr, ptr, ct.c_char_p, index, ct.c_bool),
+            ("CFArrayCreate", ptr, ptr, ct.POINTER(ptr), index, ptr),
             ("CFArrayGetCount", index, ptr),
             ("CFArrayGetValueAtIndex", ptr, ptr, index),
             ("CFDictionaryCreate", ptr, ptr, ct.POINTER(ptr), ct.POINTER(ptr), index, ptr, ptr),
@@ -382,6 +408,9 @@ class CoreText:
         self.ct = load("CoreText", [
             ("CTFontCreateWithName", ptr, ptr, scalar, ptr),
             ("CTFontCopyPostScriptName", ptr, ptr),
+            ("CTFontCopyFontDescriptor", ptr, ptr),
+            ("CTFontDescriptorCreateWithAttributes", ptr, ptr),
+            ("CTFontCreateCopyWithAttributes", ptr, ptr, scalar, ptr, ptr),
             ("CTFontManagerCreateFontDescriptorsFromURL", ptr, ptr),
             ("CTFontCreateWithFontDescriptor", ptr, ptr, scalar, ptr),
             ("CTLineCreateWithAttributedString", ptr, ptr),
@@ -389,6 +418,10 @@ class CoreText:
             ("CTLineDraw", None, ptr, ptr),
         ])
         self.font_key = ptr.in_dll(self.ct, "kCTFontAttributeName")
+        self.cascade_key = ptr.in_dll(self.ct, "kCTFontCascadeListAttribute")
+        self.array_callbacks = ct.c_byte.in_dll(self.cf, "kCFTypeArrayCallBacks")
+        self.dict_key_callbacks = ct.c_byte.in_dll(self.cf, "kCFTypeDictionaryKeyCallBacks")
+        self.dict_value_callbacks = ct.c_byte.in_dll(self.cf, "kCFTypeDictionaryValueCallBacks")
 
     def string(self, value: str) -> int:
         data = value.encode("utf-8")
@@ -397,7 +430,7 @@ class CoreText:
 
     @lru_cache(maxsize=64)
     def font(self, name: str, size: float) -> Optional[ct.c_void_p]:
-        if Path(name).suffix.lower() in (".ttf", ".otf"):
+        if Path(name).suffix.lower() in FONT_FILE_SUFFIXES:
             path = os.fsencode(Path(name).expanduser().absolute())
             url = self.cf.CFURLCreateFromFileSystemRepresentation(None, path, len(path), False)
             if not url:
@@ -437,6 +470,40 @@ class CoreText:
         font = ct.c_void_p(ref)
         weakref.finalize(font, self.cf.CFRelease, ref)
         return font
+
+    @lru_cache(maxsize=64)
+    def text_font(self, name: str, size: float) -> Optional[ct.c_void_p]:
+        names = dict.fromkeys((name, *HANDWRITING_FONTS, "Helvetica"))
+        fonts = [font for candidate in names if (font := self.font(candidate, size))]
+        if not fonts:
+            return None
+        primary, *fallbacks = fonts
+        if not fallbacks:
+            return primary
+
+        # Let CoreText select fallback glyphs while shaping the complete line.
+        with ExitStack() as resources:
+            descriptors = (ct.c_void_p * len(fallbacks))()
+            for i, font in enumerate(fallbacks):
+                descriptors[i] = self.ct.CTFontCopyFontDescriptor(font)
+                resources.callback(self.cf.CFRelease, descriptors[i])
+            cascade = ct.c_void_p(self.cf.CFArrayCreate(
+                None, descriptors, len(descriptors), ct.byref(self.array_callbacks),
+            ))
+            resources.callback(self.cf.CFRelease, cascade)
+            attrs = self.cf.CFDictionaryCreate(
+                None, ct.byref(self.cascade_key), ct.byref(cascade), 1,
+                ct.byref(self.dict_key_callbacks), ct.byref(self.dict_value_callbacks),
+            )
+            resources.callback(self.cf.CFRelease, attrs)
+            descriptor = self.ct.CTFontDescriptorCreateWithAttributes(attrs)
+            resources.callback(self.cf.CFRelease, descriptor)
+            ref = self.ct.CTFontCreateCopyWithAttributes(primary, 0, None, descriptor)
+            if not ref:
+                return primary
+            combined = ct.c_void_p(ref)
+            weakref.finalize(combined, self.cf.CFRelease, ref)
+            return combined
 
     def rasterize(
         self, text: str, font: ct.c_void_p, x: float, y: float,
@@ -830,59 +897,57 @@ class DoodleRenderer:
             return
         x, y = float(op.get("x", 0)), float(op.get("y", 0))
         align = {"center": 0.5, "right": 1.0}.get(op.get("align"), 0.0)
-        col = self.resolve_rgb(op.get("color"), bool(op.get("accent", False)))  # type: ignore[arg-type]
+        col = self.resolve_rgb(op.get("color"), bool(op.get("accent", False)))
         texture = str(op.get("texture", self.style["texture"]))
         alpha = float(op.get("alpha", 1.0))
-        requested = str(op.get("font") or "hand")
-        scale = op.get("scale")
-        font_size = op.get("fontSize")
-        size = float(font_size if font_size is not None else (2 if scale is None else float(scale)) * 11)
+        size = max(1.0, float(op.get("fontSize", BUBBLE_FONT_SIZE if centered else LABEL_FONT_SIZE)))
 
-        native = core_text() if requested.lower() != "pixel" else None
-        if native is not None:
-            name = FONT_ALIASES.get(requested.lower(), requested)
-            names = HANDWRITING_FONTS if name == HANDWRITING_FONTS[0] else (name, *HANDWRITING_FONTS)
-            for candidate in names:
-                font = native.font(candidate, max(1.0, size))
-                if font is None:
-                    continue
-                raster = native.rasterize(text, font, x, y, align, centered, self.w, self.h)
-                if raster is not None:
-                    x0, y0, width, height, stride, mask = raster
-                    for row in range(height):
-                        for col_idx in range(width):
-                            coverage = mask[row * stride + col_idx]
-                            if coverage and (texture != "crayon" or self.rng.next() >= 0.1):
-                                self.set_px(x0 + col_idx, y0 + row, col, alpha * coverage / 255)
-                return
+        native = core_text()
+        if native is None:
+            self.draw_ascii_text(text, op, x, y, align, centered, size, col, texture, alpha)
+            return
 
-        text = text.upper()
-        if requested.lower() == "pixel" and font_size is not None:
-            pixel_scale = max(1, round(size / 7))
-        elif requested.lower() == "pixel":
-            pixel_scale = max(1, int(scale if scale is not None else (1 if centered else 2)))
-        else:
-            pixel_scale = max(1, round(size / 11))
-        width = (len(text) * 6 - 1) * pixel_scale
-        x0 = round(x - width * align)
-        y0 = round(y - 7 * pixel_scale / 2 if centered else y)
-        default_jitter = 0.6 if centered else (0.4 if self.style["fidelity"] == "sketch" else 1.0)
-        jitter = float(op.get("jitter", default_jitter))
-        cursor_x = x0
-        for ch in text:
-            glyph = FONT_5X7.get(ch, FONT_5X7["?"])
-            dy_j = int(round(self.rng.rand(-jitter, jitter))) if jitter > 0 else 0
-            for row_idx, bits in enumerate(glyph):
-                for col_idx in range(5):
-                    if bits & (1 << (4 - col_idx)):
-                        for sy in range(pixel_scale):
-                            for sx in range(pixel_scale):
-                                px = cursor_x + col_idx * pixel_scale + sx
-                                py = y0 + row_idx * pixel_scale + sy + dy_j
-                                if texture == "crayon" and self.rng.next() < 0.14:
-                                    continue
-                                self.set_px(px, py, col, alpha)
-            cursor_x += 6 * pixel_scale
+        requested = str(op.get("font") or "hanzipen")
+        name = "Menlo-Bold" if op.get("mono") else FONT_ALIASES.get(requested.lower(), (requested,))[0]
+        font = native.text_font(name, size)
+        raster = native.rasterize(text, font, x, y, align, centered, self.w, self.h) if font else None
+        if raster is None:
+            return
+        x0, y0, width, height, stride, mask = raster
+        for row in range(height):
+            for dx in range(width):
+                coverage = mask[row * stride + dx]
+                if coverage and (texture != "crayon" or self.rng.next() >= 0.1):
+                    self.set_px(x0 + dx, y0 + row, col, alpha * coverage / 255)
+
+    def draw_ascii_text(
+        self, text: str, op: Dict[str, object], x: float, y: float, align: float,
+        centered: bool, size: float, col: RGB, texture: str, alpha: float,
+    ) -> None:
+        unit = size / 10
+        strokes = []
+        for i, ch in enumerate(text):
+            if ch.isspace():
+                continue
+            for stroke in ASCII_STROKES.get(ch, ASCII_STROKES["?"]).split("/"):
+                strokes.append([
+                    ((i * 8 + int(pair[0])) * unit, int(pair[1]) * unit)
+                    for pair in stroke.split()
+                ])
+        if not strokes:
+            return
+        xs, ys = zip(*(point for stroke in strokes for point in stroke))
+        pen = max(1.0, unit * 0.8)
+        left = x - (min(xs) + (max(xs) - min(xs)) * align) + pen * (0.5 - align)
+        top = y - ((min(ys) + max(ys)) / 2 if centered else min(ys) - pen / 2)
+        brush = {**op, "size": pen, "jitter": unit * 0.15, "overshoot": 0}
+        for stroke in strokes:
+            points = [(left + px, top + py) for px, py in stroke]
+            if len(points) == 1:
+                px, py = points[0]
+                self.dot(px, py, pen, col, texture, alpha)
+            else:
+                self.shaky_line(points, brush)
 
     def render(self) -> None:
         auto_double = bool(self.style["auto_double"])
@@ -986,7 +1051,7 @@ class DoodleRenderer:
                     centered=True,
                 )
 
-    def to_png_bytes(self, scale: int = 4) -> bytes:
+    def to_png_bytes(self, scale: int = DEFAULT_SCALE) -> bytes:
         scale = max(1, int(scale))
         out_w = self.w * scale
         out_h = self.h * scale
@@ -1037,31 +1102,16 @@ class DoodleRenderer:
         return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
 
 
-JS_RUNTIME_SOURCE = r"""(() => {
-  if (window.ClumsyDoodle) return;
-  const FIDELITIES = {
-    toddler: { jitter:2.5, slop:4.5, spacing:5.2, wobble:0.19, overshoot:3.4, step:6, pixelated:true },
-    clumsy:  { jitter:1.8, slop:3.0, spacing:4.6, wobble:0.12, overshoot:2.2, step:6, pixelated:true },
-    sketch:  { jitter:0.65, slop:1.4, spacing:5.5, wobble:0.035, overshoot:1.3, step:8, pixelated:false },
-  };
-  const MEDIUMS = {
-    mspaint: { bg:'#ffffff', paper_grain:0, ink:'#111111', texture:'pixel' },
-    pencil:  { bg:'#f8f6ef', paper_grain:7, ink:'#2c2f33', texture:'pencil' },
-    crayon:  { bg:'#fbf9f2', paper_grain:6, ink:'#181818', texture:'crayon' },
-  };
-  const PRESETS = {
-    clumsy:          { fidelity:'clumsy',  medium:'mspaint', color:'full',   auto_double:false },
-    messy:           { fidelity:'toddler', medium:'mspaint', color:'full',   auto_double:false },
-    crayon:          { fidelity:'clumsy',  medium:'crayon',  color:'full',   jitter:2.3, slop:4.2, spacing:4.0, wobble:0.17, overshoot:3.0, auto_double:false },
-    cursed:          { fidelity:'toddler', medium:'mspaint', color:'full',   jitter:2.4, slop:4.2, spacing:4.8, wobble:0.24, overshoot:3.8, auto_double:true },
-    'neat-rough':    { fidelity:'clumsy',  medium:'mspaint', color:'full',   jitter:1.1, slop:1.8, spacing:4.0, wobble:0.07, overshoot:1.2, auto_double:false },
-    'pencil-sketch': { fidelity:'sketch',  medium:'pencil',  color:'accent', auto_double:false },
-  };
-  const NAMED = {
-    black:'#111111', white:'#ffffff', red:'#ff2a2a', blue:'#1e90ff', green:'#2ecc71',
-    yellow:'#ffe066', orange:'#ff922b', purple:'#9b59b6', pink:'#ff85c0',
-    gray:'#8f9396', grey:'#8f9396', brown:'#8b4513', cyan:'#2eb5ff',
-  };
+JS_RUNTIME_SOURCE = (
+    "(() => {\n  if (window.ClumsyDoodle) return;\n"
+    f"  const FIDELITIES = {json.dumps(FIDELITIES)};\n"
+    f"  const MEDIUMS = {json.dumps(MEDIUMS)};\n"
+    f"  const PRESETS = {json.dumps(PRESETS)};\n"
+    f"  const NAMED = {json.dumps(NAMED_COLORS)};\n"
+    f"  const defaultDim = {DEFAULT_DIM};\n"
+    f"  const labelFontSize = {LABEL_FONT_SIZE}, bubbleFontSize = {BUBBLE_FONT_SIZE};\n"
+    f"  const fontAliases = {json.dumps({alias: family for alias, (_, family) in FONT_ALIASES.items()})};\n"
+    + r"""
   const makeRng = (seed) => { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
   const clamp = (v) => v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
   function normalizeColor(c, fallback = '#111111') {
@@ -1108,33 +1158,36 @@ JS_RUNTIME_SOURCE = r"""(() => {
     }
     return out.length ? out : pts;
   }
-  const defDim = 500;
-  const pixelFont = __PIXEL_FONT__;
-  const handFonts = '"HanziPen SC","Hannotate SC","Kaiti SC","PingFang SC","Comic Sans MS",sans-serif';
-  const fontAliases = {
-    hand: 'HanziPen SC', hanzipen: 'HanziPen SC', hannotate: 'Hannotate SC',
-    wawati: 'Wawati SC', lingwai: 'LingWai SC', kaiti: 'Kaiti SC',
-  };
+  const handFonts = '"HanziPen SC","Hannotate SC","Kaiti SC","PingFang SC",sans-serif';
+  const customFonts = new Map();
+  const canvasRenders = new WeakMap();
+  const isFontFile = (name) => name.startsWith('data:font/') || /\.(ttf|otf)$/i.test(name);
+
+  function customFont(requested) {
+    if (!customFonts.has(requested)) {
+      const family = 'ClumsyDoodleFont' + customFonts.size;
+      const source = (isFontFile(requested) ? 'url(' : 'local(') + JSON.stringify(requested) + ')';
+      const font = new FontFace(family, source, { weight: '500' });
+      document.fonts.add(font);
+      const ready = font.load().then(() => true, () => false);
+      customFonts.set(requested, { font, ready });
+    }
+    return customFonts.get(requested);
+  }
   function resolveStyle(spec) {
     const p = PRESETS[spec.preset || 'clumsy'] || PRESETS.clumsy;
     const fName = spec.fidelity || p.fidelity, mName = spec.medium || p.medium;
     const fid = FIDELITIES[fName] || FIDELITIES.clumsy, med = MEDIUMS[mName] || MEDIUMS.mspaint;
     const st = { ...fid, ...med, fidelity: fName, medium: mName, color: spec.color || p.color, auto_double: !!p.auto_double, transparent: isTransparentBg(spec) };
     if (!spec.fidelity && !spec.medium) for (const k of ['jitter','slop','spacing','wobble','overshoot']) if (p[k] !== undefined) st[k] = p[k];
-    const minDim = Math.min(spec.width ?? defDim, spec.height ?? defDim);
-    if ((fName === 'clumsy' || fName === 'toddler') && minDim < 160 && !spec.rawScale) {
-      const f = Math.max(0.55, minDim / 200);
-      st.jitter = +(st.jitter * f).toFixed(3);
-      st.slop = +(st.slop * f).toFixed(3);
-      st.overshoot = +(st.overshoot * f).toFixed(3);
-      st.wobble = +(st.wobble * Math.max(0.65, f)).toFixed(4);
-    }
     for (const k of ['jitter','slop','spacing','wobble','overshoot','step']) if (spec[k] !== undefined) st[k] = Number(spec[k]);
     return st;
   }
   function render(canvas, spec) {
     const st = resolveStyle(spec);
-    const width = spec.width ?? defDim, height = spec.height ?? defDim;
+    const pendingFonts = new Set();
+    canvasRenders.set(canvas, pendingFonts);
+    const width = spec.width ?? defaultDim, height = spec.height ?? defaultDim;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     const ctx = canvas.getContext('2d');
@@ -1156,39 +1209,34 @@ JS_RUNTIME_SOURCE = r"""(() => {
     function drawText(op, x, y, align, color, centered = false) {
       const text = String(op.text ?? '');
       if (!text) return;
-      const requested = op.font || '';
-      const name = requested.toLowerCase();
-      const fs = op.fontSize ?? ((op.scale ?? 2) * 11);
+      const size = Math.max(1, op.fontSize ?? (centered ? bubbleFontSize : labelFontSize));
+      let stack = handFonts;
+      if (op.mono) {
+        stack = 'ui-monospace,Menlo,monospace';
+      } else if (op.font) {
+        const alias = Object.hasOwn(fontAliases, op.font.toLowerCase()) && fontAliases[op.font.toLowerCase()];
+        if (alias) {
+          if (alias !== 'HanziPen SC') stack = JSON.stringify(alias) + ',' + handFonts;
+        } else {
+          const { font, ready } = customFont(op.font);
+          if (font.status === 'loading') pendingFonts.add(ready);
+          stack = isFontFile(op.font)
+            ? font.family + ',' + handFonts
+            : [font.family, JSON.stringify(op.font), handFonts].join(',');
+        }
+      }
+
       ctx.save();
       ctx.fillStyle = resolveColor(color, op.accent);
       ctx.globalAlpha = op.alpha ?? 1;
-      if (name === 'pixel') {
-        const characters = Array.from(text.toUpperCase());
-        const scale = Math.max(1, op.fontSize == null ? Math.trunc(op.scale ?? (centered ? 1 : 2)) : Math.round(fs / 7));
-        const left = Math.round(x - align * (characters.length * 6 - 1) * scale);
-        const top = Math.round(y - (centered ? 7 * scale / 2 : 0));
-        for (const [i, ch] of characters.entries()) {
-          const glyph = pixelFont[ch] ?? pixelFont['?'];
-          glyph.forEach((row, dy) => {
-            for (let dx = 0; dx < 5; dx++) {
-              if (row & (1 << (4 - dx))) ctx.fillRect(left + (i * 6 + dx) * scale, top + dy * scale, scale, scale);
-            }
-          });
-        }
-      } else {
-        const family = fontAliases[name] || (/\.(ttf|otf)$/i.test(requested) ? '' : requested);
-        const stack = !requested && op.mono
-          ? 'ui-monospace,Menlo,monospace'
-          : family && family !== 'HanziPen SC' ? `${JSON.stringify(family)},${handFonts}` : handFonts;
-        ctx.font = `${!requested && op.mono ? 700 : 500} ${Math.max(1, fs)}px ${stack}`;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
-        const bounds = ctx.measureText(text);
-        const textWidth = bounds.actualBoundingBoxLeft + bounds.actualBoundingBoxRight;
-        const textHeight = bounds.actualBoundingBoxAscent + bounds.actualBoundingBoxDescent;
-        ctx.fillText(text, Math.round(x - textWidth * align) + bounds.actualBoundingBoxLeft,
-          Math.round(y - (centered ? textHeight / 2 : 0)) + bounds.actualBoundingBoxAscent);
-      }
+      ctx.font = (op.mono ? 700 : 500) + ' ' + size + 'px ' + stack;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      const bounds = ctx.measureText(text);
+      const textWidth = bounds.actualBoundingBoxLeft + bounds.actualBoundingBoxRight;
+      const textHeight = bounds.actualBoundingBoxAscent + bounds.actualBoundingBoxDescent;
+      ctx.fillText(text, x - textWidth * align + bounds.actualBoundingBoxLeft,
+        y - (centered ? textHeight / 2 : 0) + bounds.actualBoundingBoxAscent);
       ctx.restore();
     }
     function dot(x, y, size, color, texture, alpha = 1) {
@@ -1357,6 +1405,11 @@ JS_RUNTIME_SOURCE = r"""(() => {
         drawText(op, op.x + op.w / 2, op.y + op.h / 2, 0.5, op.textColor || stroke, true);
       }
     }
+    if (pendingFonts.size) {
+      return Promise.all(pendingFonts).then(loaded => {
+        if (loaded.some(Boolean) && canvasRenders.get(canvas) === pendingFonts) return render(canvas, spec);
+      });
+    }
   }
   function mountAll(root = document) {
     for (const el of root.querySelectorAll('canvas[data-doodle-spec]')) {
@@ -1368,7 +1421,26 @@ JS_RUNTIME_SOURCE = r"""(() => {
     }
   }
   window.ClumsyDoodle = { render, mountAll, resolveStyle };
-})();""".replace("__PIXEL_FONT__", json.dumps(FONT_5X7, separators=(",", ":")))
+})();"""
+)
+
+
+def browser_spec(spec: Dict[str, object]) -> Dict[str, object]:
+    # Bundle fonts into exports so local HTML and shared embeds can load them.
+    font_urls = {}
+    ops = []
+    for op in spec.get("ops", []):
+        font = op.get("font")
+        if op.get("op") in ("label", "bubble") and font and not op.get("mono"):
+            path = Path(font).expanduser()
+            suffix = path.suffix.lower()
+            if suffix in FONT_FILE_SUFFIXES and path.is_file():
+                if path not in font_urls:
+                    data = base64.b64encode(path.read_bytes()).decode("ascii")
+                    font_urls[path] = f"data:font/{suffix[1:]};base64,{data}"
+                op = {**op, "font": font_urls[path]}
+        ops.append(op)
+    return {**spec, "ops": ops}
 
 
 def build_standalone_html(spec: Dict[str, object], title: str = "Clumsy Doodle") -> str:
@@ -1377,7 +1449,7 @@ def build_standalone_html(spec: Dict[str, object], title: str = "Clumsy Doodle")
     h = int(spec.get("height", DEFAULT_DIM))
     pixel_cls = "pixelated" if style["pixelated"] else ""
     frame_cls = "frame checker" if style["transparent"] else "frame"
-    spec_json = json.dumps(spec, ensure_ascii=False, indent=2).replace("</", "<\\/")
+    spec_json = json.dumps(browser_spec(spec), ensure_ascii=False, indent=2).replace("</", "<\\/")
     safe_title = html_mod.escape(title)
     return f"""<!doctype html>
 <html lang="en">
@@ -1426,11 +1498,12 @@ def build_standalone_html(spec: Dict[str, object], title: str = "Clumsy Doodle")
   const canvas = document.getElementById('doodle');
   let seed = baseSpec.seed ?? 42;
   const draw = () => window.ClumsyDoodle.render(canvas, {{ ...baseSpec, seed }});
-  draw();
-  document.getElementById('reroll').onclick = () => {{ seed = (seed * 31 + 17) % 99991; draw(); }};
-  document.getElementById('save').onclick = () => {{
+  let drawing = draw();
+  document.getElementById('reroll').onclick = () => {{ seed = (seed * 31 + 17) % 99991; drawing = draw(); }};
+  document.getElementById('save').onclick = async () => {{
+    await drawing;
     const out = document.createElement('canvas');
-    const sc = baseSpec.scale ?? (canvas.width >= 400 ? 2 : 4);
+    const sc = Math.max(1, Math.trunc(baseSpec.scale ?? {DEFAULT_SCALE}));
     out.width = canvas.width * sc; out.height = canvas.height * sc;
     const octx = out.getContext('2d');
     octx.imageSmoothingEnabled = !canvas.classList.contains('pixelated');
@@ -1455,7 +1528,7 @@ def build_embed_snippet(
     h = int(spec.get("height", DEFAULT_DIM))
     pixel_style = "image-rendering:pixelated;image-rendering:crisp-edges;" if style["pixelated"] else ""
     safe_id = html_mod.escape(canvas_id, quote=True)
-    spec_json = json.dumps(spec, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    spec_json = json.dumps(browser_spec(spec), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     runtime_tag = f"<script>\n{JS_RUNTIME_SOURCE}\n</script>\n" if include_runtime else ""
     if declarative:
         spec_id = f"{canvas_id}-spec"
@@ -1533,24 +1606,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.scale is not None:
         spec["scale"] = args.scale
 
-    st = resolve_style(spec)
-    w = int(spec.get("width", DEFAULT_DIM))
-    h = int(spec.get("height", DEFAULT_DIM))
-    if float(st["small_canvas_scale"]) < 1.0:
-        print(
-            f"Warning: canvas {w}x{h} is small for {st['fidelity']}; auto-scaled jitter/slop by "
-            f"{st['small_canvas_scale']:.2f}x. For recognizable character stickers, prefer >=400-500px "
-            f"internal grid and shrink via CSS.",
-            file=sys.stderr,
-        )
-
     if args.output:
         renderer = DoodleRenderer(spec)
         renderer.render()
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        default_scale = 2 if renderer.w >= 400 else 4
-        scale = int(spec.get("scale", default_scale))
+        scale = max(1, int(spec.get("scale", DEFAULT_SCALE)))
+        st = renderer.style
         out_path.write_bytes(renderer.to_png_bytes(scale=scale))
         mode_tag = "RGBA" if renderer.transparent else "RGB"
         print(

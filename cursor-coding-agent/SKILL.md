@@ -1,6 +1,7 @@
 ---
 name: cursor-coding-agent
 description: Run bounded tasks through Cursor CLI or its wrapper, when explicitly selected.
+disable-model-invocation: true
 ---
 
 # Cursor Coding Agent

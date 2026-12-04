@@ -1,6 +1,7 @@
 ---
 name: antigravity-coding-agent
 description: Run bounded tasks through Antigravity CLI (agy) or its wrapper, when explicitly selected.
+disable-model-invocation: true
 ---
 
 # Antigravity Coding Agent

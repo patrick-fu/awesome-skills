@@ -3,4 +3,4 @@ interface:
   short_description: "Capture material through the authorized Wiki workflow"
   default_prompt: "Use $llm-wiki-capture to capture the supplied material within the authorized LLM Wiki workflow."
 policy:
-  allow_implicit_invocation: false
+  allow_implicit_invocation: true

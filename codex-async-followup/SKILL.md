@@ -4,6 +4,7 @@ description: >-
   Schedule follow-ups in Codex App for long asynchronous waits when no
   independent work remains and no existing Goal covers the wait; resume work
   when the scheduled wakeup arrives.
+disable-model-invocation: true
 ---
 
 # Codex Async Follow-up

@@ -2,3 +2,5 @@ interface:
   display_name: "Deslop"
   short_description: "Remove formulaic AI patterns from existing prose"
   default_prompt: "Use $deslop to make this text sound natural while preserving its facts and the author's voice."
+policy:
+  allow_implicit_invocation: false

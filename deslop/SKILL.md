@@ -4,6 +4,7 @@ description: >-
   Audit or rewrite existing prose to remove AI slop, keeping facts and voice.
   Only on explicit request (deslop, humanize, AI 味/说人话/模板/机器人); not for
   general edits, code, or new drafts.
+disable-model-invocation: true
 ---
 
 # Deslop / 说人话

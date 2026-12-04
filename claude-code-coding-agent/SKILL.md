@@ -1,6 +1,7 @@
 ---
 name: claude-code-coding-agent
 description: Run bounded tasks through Claude Code CLI or its wrapper, when explicitly selected.
+disable-model-invocation: true
 ---
 
 # Claude Code Coding Agent

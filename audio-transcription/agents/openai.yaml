@@ -2,3 +2,5 @@ interface:
   display_name: "Audio Transcription"
   short_description: "Transcribe local or approved cloud audio"
   default_prompt: "Use $audio-transcription to transcribe this media using the explicitly requested local or cloud route."
+policy:
+  allow_implicit_invocation: false

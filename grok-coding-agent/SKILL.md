@@ -1,6 +1,7 @@
 ---
 name: grok-coding-agent
 description: Run bounded tasks through Grok Build CLI or its wrapper, when explicitly selected.
+disable-model-invocation: true
 ---
 
 # Grok Coding Agent

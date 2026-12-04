@@ -1,6 +1,7 @@
 ---
 name: codex-coding-agent
 description: Run bounded tasks through Codex CLI or its wrapper, when explicitly selected.
+disable-model-invocation: true
 ---
 
 # Codex Coding Agent

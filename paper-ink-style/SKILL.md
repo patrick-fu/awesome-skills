@@ -5,6 +5,7 @@ description: >-
   highlights, sticky notes) with progressive beat and interactive motion. Use
   when creating or restyling HTML or UI surfaces in this style (工程白板,
   inkboard).
+disable-model-invocation: true
 ---
 
 # Paper Ink Style

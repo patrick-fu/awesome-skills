@@ -3,6 +3,7 @@ name: build-verifier
 description: >-
   Create project-local verification skills and feature maps, or repair
   their recipes and maps after observed verification workflow drift.
+disable-model-invocation: true
 ---
 
 # Build Verifier

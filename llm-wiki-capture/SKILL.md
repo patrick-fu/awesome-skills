@@ -1,8 +1,7 @@
 ---
 name: llm-wiki-capture
 description: >-
-  Route explicit LLM Wiki capture, ingest, integration, or bootstrap work.
-disable-model-invocation: true
+  Capture, ingest, or integrate knowledge into the personal LLM Wiki when the user explicitly requests writing, adding, or capturing it; do not silently write during ordinary tasks.
 ---
 
 # LLM Wiki Capture

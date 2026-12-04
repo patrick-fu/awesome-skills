@@ -6,6 +6,7 @@ description: >-
   offline transcription requires macOS Apple Silicon (arm64). Online Doubao
   transcription and Colab GPU transcription upload audio and require explicit
   cloud/upload intent.
+disable-model-invocation: true
 ---
 
 # Audio Transcription

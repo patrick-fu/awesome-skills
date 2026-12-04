@@ -26,7 +26,7 @@ chaos to readable hand-drawn UI/device mockups:
 
 | Dial | Values | Controls |
 |---|---|---|
-| `--fidelity` | `toddler` · `clumsy` (default) · `sketch` | Abstraction, jitter/slop, and canvas precision (`240px` pixelated vs `440px` clean sketch) |
+| `--fidelity` | `toddler` · `clumsy` (default) · `sketch` | Abstraction, jitter/slop, and stroke precision |
 | `--medium` | `mspaint` (default) · `pencil` · `crayon` | Brush texture & paper (hard white pixels, graphite paper + hatching, warm grainy wax crayon) |
 | `--color` | `full` (default) · `accent` · `mono` | Full color, monochrome graphite + `accent: true` highlights only, or pure grayscale |
 
@@ -34,7 +34,7 @@ Rule of thumb for dialing & mixing mediums by content:
 - **UI / structural diagrams / readable text**: Default to `--fidelity sketch --medium pencil` (e.g. `440×340` with `roundRect`, `solidRoundRect`, and `hatchRect`). Give surrounding characters or joke callouts `jitterScale: 1.8` for mixed-precision comedic contrast.
 - **Moody / comic scenes**: Use `crayon` (`--medium crayon`) for warm, grainy, playful scene sketches.
 - **Punchy character reactions / memes / portraits / pets**: Use `clumsy + mspaint` (default) or `toddler` for maximum naive charm.
-- **Embedded transparent character stickers**: Use `preset: "neat-rough"` + `medium: "mspaint"` + `bg: "transparent"` on a `180–260px` internal grid (`25–45 ops`) so the figure stays unmistakable while keeping authentic MS Paint jagged pixel soul.
+- **Embedded transparent character stickers**: Use `preset: "neat-rough"` + `medium: "mspaint"` + `bg: "transparent"` on a `400–500px` internal grid (`25–45 ops`) so the figure stays unmistakable while keeping authentic MS Paint jagged pixel soul.
 - **Mix styles across a document by content role** when appropriate (e.g., pencil for architecture, crayon for pain-point comics, MS Paint for character reactions) instead of forcing every figure into one narrow look.
 
 Shortcut `--preset` names remain supported: `clumsy`, `messy`, `crayon`,
@@ -63,7 +63,7 @@ explainer videos:
    - Never hack global white-removal (`r > 246 && g > 246 && b > 246`), which
      punches transparent holes inside characters.
 3. **Character canvas floor & opaque base layering**:
-   - Keep character sticker internal grids at **`180–260px`** (shrink visually
+   - Keep character sticker internal grids at **`400–500px`** (shrink visually
      with CSS/SVG `width` + `image-rendering: pixelated`). Tiny grids (`~110px`)
      magnify absolute pixel jitter and collapse faces into noise.
    - Author **`25–45 ops`** per character with clear silhouette, asymmetric eyes,
@@ -79,7 +79,7 @@ explainer videos:
      arrows, and cards. See `references/dsl.md` for the complete SVG + CJK
      recipe.
    - **Interactive HTML pages / embeds**: Use `--embed` / `--embed --declarative`
-     with a single shared `--runtime-js` (`window.ClumsyDoodle`, ~18.6 KB)
+     with a single shared `--runtime-js` (`window.ClumsyDoodle`)
      instead of hand-coding custom canvas renderers inside every HTML file.
    - **Narrated video / motion explainers**: Export static transparent PNG
      characters and doodle sticky-note cards (letting spoken narration stay
@@ -93,9 +93,9 @@ explainer videos:
 
 ### 1. Text / Concept / Sticker / Multi-Figure Set
 1. Pick the right mode:
-   - Standalone comedic doodle: `clumsy + mspaint` (`240×240`, 15–35 `ops`).
+   - Standalone comedic doodle: `clumsy + mspaint` (`500×500`, 15–35 `ops`).
    - Transparent character sticker for a card/article/SVG: `neat-rough + mspaint`
-     with `"bg": "transparent"` (`180–260px`, 25–45 `ops`, see
+     with `"bg": "transparent"` (`400–500px`, 25–45 `ops`, see
      `assets/examples/chef-sticker-transparent.json`).
    - Readable UI/device sketch: `sketch + pencil + accent` (`440×340`, 35–80 `ops`).
 2. Author the JSON spec following `references/dsl.md`, layering back-to-front:
@@ -132,7 +132,7 @@ explainer videos:
     illustrations or an image-generation model — that over-corrects and kills
     the skill's soul.
   - **DO**: Stay on `medium: "mspaint"`, raise the internal grid to
-    **`200–260px`**, shift to `preset: "neat-rough"` (preserves jagged pixels
+    **`400–500px`**, shift to `preset: "neat-rough"` (preserves jagged pixels
     and playful slop without scrambling anatomy), lay opaque `solidEllipse` /
     `solidPoly` bases under white/skin areas, and complete `25–45 ops` of clear
     anatomy, recognizable human/robot silhouettes, eyes, and props.
@@ -151,12 +151,13 @@ explainer videos:
 
 ## Rendering CLI (Zero Third-Party Dependencies)
 
-Requires only `python3` (standard library: `zlib`, `struct`, `json`, `math`, `html`).
+Requires only `python3` and its standard library. The internal canvas defaults
+to `500×500` at every fidelity.
 Positional `spec.json` and `-o out.png` are preferred; `--spec` / `--in` and
 `--out` aliases are also accepted.
 
 ```bash
-# Default comedic MS Paint PNG (4x nearest-neighbor -> 960x960 RGB)
+# Default comedic MS Paint PNG (500x500 internal canvas, 2x nearest-neighbor -> 1000x1000 RGB)
 python3 scripts/render_doodle.py spec.json -o out.png
 
 # Transparent MS Paint character sticker (RGBA8 PNG, preserves interior white)
@@ -172,16 +173,14 @@ python3 scripts/render_doodle.py spec.json -o out.png --html out.html
 python3 scripts/render_doodle.py spec.json --transparent --embed sticker.html --canvas-id chefCanvas
 python3 scripts/render_doodle.py spec.json --transparent --embed sticker.html --declarative --no-runtime --canvas-id chefCanvas
 
-# Export reusable JS runtime once for multi-sticker pages (window.ClumsyDoodle, ~18.6 KB)
+# Export reusable JS runtime once for multi-sticker pages (window.ClumsyDoodle)
 python3 scripts/render_doodle.py --runtime-js clumsy-doodle-runtime.js
 ```
 
-Note on text labels:
-- PNG mode uses a built-in zero-dependency 5×7 pixel bitmap font for ASCII
-  English, numbers, and punctuation (`LOOP!!`, `ERR 500`, `IT'S FINE`).
-- For Chinese/Unicode text inside drawings, either emit `--html` / `--embed`
-  (native browser Canvas renders CJK cleanly) or keep the PNG sticker text-free
-  / minimal-word and let the outer HTML/SVG layer render CJK labels.
+On macOS, PNG labels and bubbles default to HanziPen SC W5 and can mix Chinese
+and English in the same line. Use `font: "pixel"` for retro 5×7 bitmap lettering.
+For font aliases, explicit font names or file paths, and platform fallbacks,
+see the text operations in [the DSL reference](references/dsl.md).
 
 ## Self-Check Before Delivering
 

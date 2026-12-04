@@ -186,8 +186,11 @@ Because headless rendering blocks all network requests, `bundle_player()`
 expands one optional placeholder inline into the exported `player.html`:
 
 - `/* motion-explainer-fonts */` (inside `<style>`): embeds bundled `LXGW
-  WenKai Lite` Latin + CJK subsets (`Motion Hand`, SIL OFL 1.1). Omit when
-  your stage uses verified local system fonts.
+  WenKai Lite` Latin + CJK subsets (`Motion Hand`, SIL OFL 1.1). Pair with
+  `"HanziPen SC", "Hannotate SC", "Motion Hand", "Kaiti SC", "PingFang SC",
+  sans-serif` so macOS renders natural pen handwriting while non-macOS hosts
+  fall back cleanly offline. Omit when your stage uses other verified local
+  system fonts.
 
 ### Minimal Custom Renderer Contract
 

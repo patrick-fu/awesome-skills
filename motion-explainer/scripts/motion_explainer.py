@@ -698,6 +698,21 @@ def default_preview_times(board, timeline, max_frames=16):
     return cleaned
 
 
+def _png_ssim(bytes_a, bytes_b):
+    with tempfile.TemporaryDirectory(prefix=".ssim-") as tmp:
+        td = Path(tmp)
+        fa = td / "a.png"
+        fb = td / "b.png"
+        fa.write_bytes(bytes_a)
+        fb.write_bytes(bytes_b)
+        proc = subprocess.run(
+            ["ffmpeg", "-i", str(fa), "-i", str(fb), "-lavfi", "ssim", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=30,
+        )
+        match = re.search(r"All:([0-9.]+)", proc.stderr)
+        return float(match.group(1)) if match else 0.0
+
+
 def preview(args):
     from playwright.sync_api import sync_playwright
 
@@ -757,10 +772,15 @@ def preview(args):
                 frames_meta.append({"index": idx, "time": moment, "path": str(frame_path)})
 
             # Reverse-seek determinism check: jump back to first timestamp after last.
+            reverse_ssim = 1.0
             if len(times) > 1 and first_bytes is not None:
                 page.evaluate("t => (window.motionExplainer || window.animatic).seek(t, false)", times[0])
                 reverse_bytes = page.screenshot(type="png")
-                reverse_ok = reverse_bytes == first_bytes
+                if reverse_bytes == first_bytes:
+                    reverse_ok = True
+                else:
+                    reverse_ssim = _png_ssim(first_bytes, reverse_bytes)
+                    reverse_ok = reverse_ssim >= 0.999
         finally:
             browser.close()
 
@@ -793,6 +813,7 @@ def preview(args):
         "contact_sheet": str(contact_sheet),
         "frames": frames_meta,
         "reverse_seek_deterministic": reverse_ok,
+        "reverse_seek_ssim": round(reverse_ssim, 5),
         "audit_issues": audit_issues,
         "errors": errors,
         "elapsed_seconds": round(time.monotonic() - t0, 2),

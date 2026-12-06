@@ -50,19 +50,23 @@ device frames and raise it on surrounding characters for comedic contrast.
    silhouettes, and opaque interiors on transparent stickers. For a photo
    redraw, compare the source and output side by side.
 
+Run the script by absolute path from your working directory (avoid `cd` into the
+installed skill directory):
+
 ```bash
+SKILL_DIR=/path/to/clumsy-doodle
 # PNG
-python3 scripts/render_doodle.py spec.json -o doodle.png
+python3 "$SKILL_DIR/scripts/render_doodle.py" spec.json -o doodle.png
 
 # Transparent sticker
-python3 scripts/render_doodle.py assets/examples/chef-sticker-transparent.json --transparent -o sticker.png
+python3 "$SKILL_DIR/scripts/render_doodle.py" "$SKILL_DIR/assets/examples/chef-sticker-transparent.json" --transparent -o sticker.png
 
 # Standalone HTML canvas with seed reroll and PNG download
-python3 scripts/render_doodle.py spec.json --html doodle.html
+python3 "$SKILL_DIR/scripts/render_doodle.py" spec.json --html doodle.html
 
 # Declarative embed using a shared runtime
-python3 scripts/render_doodle.py --runtime-js clumsy-doodle-runtime.js
-python3 scripts/render_doodle.py spec.json --embed doodle.html --declarative --no-runtime
+python3 "$SKILL_DIR/scripts/render_doodle.py" --runtime-js clumsy-doodle-runtime.js
+python3 "$SKILL_DIR/scripts/render_doodle.py" spec.json --embed doodle.html --declarative --no-runtime
 ```
 
 For static hosts, embed transparent PNG artwork in SVG or HTML and use the

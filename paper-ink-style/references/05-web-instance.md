@@ -22,6 +22,14 @@ properties and classes.
   fit their rendered viewport slot (for example, sizing a card or partial-width
   image around ~600–800 px rather than embedding raw 4K sources) before
   inlining as `data:` URIs, keeping the single HTML file lean.
+- **Adaptive-height preview hosts**: when delivering to an auto-sizing
+  embedded preview host (such as `html_preview`), avoid sizing root
+  containers or main stages with viewport height units (`vh`, `dvh`, `svh`),
+  which trigger resize feedback loops. Use natural content height or an
+  explicit pixel height instead.
+- **Restyling existing interactive pages**: preserve every existing status
+  region, control, and data field binding; verify functional parity alongside
+  the visual self-check.
 - **Screenshots**: any headless browser works. Measure the real 390px layout
   (an iframe probe or devtools device mode): macOS headless Chrome clamps
   windows to >= 500px, so a direct 390px screenshot reports the clamped width.

@@ -200,12 +200,18 @@ to `preview` and `build` via `--player /path/to/player.html`. Register
 
 ```html
 <script>
+  let SB, TL;
   window.motionExplainer = {
     load({ storyboard, timeline, width, height }) {
+      SB = storyboard; TL = timeline;
       // Build the width × height stage once.
     },
     seek(seconds, settled = false) {
-      // Compute every transform, opacity, clip, and caption purely from seconds.
+      // timeline[].start/end are cumulative video seconds; words/cues are relative to beat.start.
+      const beat = TL.findLast(b => seconds >= b.start) || TL[0];
+      const local = Math.max(0, seconds - beat.start);
+      const src = SB.scenes[beat.scene].beats[beat.beat];
+      // Compare `local` directly against `word.start` and `cue.start` (never add beat.start twice).
     },
     // Optional: omit audit() and inspect real frames via `preview`.
   };

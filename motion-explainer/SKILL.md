@@ -69,7 +69,8 @@ snapshot and wait for user approval before running `prepare_speech.py` or
   re-anchoring a shared hero object across cuts) over flashing wipes or blank
   fade-outs.
 - **Story & causal arc**: target audience, core causal mechanism to make clear,
-  and estimated duration.
+  and estimated duration. Target 60–90 seconds for a quick share or team update.
+  Use 2–3 minutes when the user explicitly requests a full walkthrough.
 - **Final language**: explicitly declared or inferred language.
 
 Small visual-only revisions that reuse existing cached audio do not require
@@ -88,7 +89,13 @@ CSS—without boxing every scene into a fixed slide shell:
 2. **Author the storyboard & prepare speech**: write layout-free scenes in
    `storyboard.json` with domain data and word-synced `anchors`—see
    [Storyboard & Player Contract](references/storyboard.md) and starter
-   [assets/example.free.zh.json](assets/example.free.zh.json). Run
+   [assets/example.free.zh.json](assets/example.free.zh.json). `narration` is
+   the displayed caption text. Preserve Arabic numerals and standard PR, MR,
+   issue and build IDs, versions, status codes, percentages, and units as
+   written (`500`, `MR !188`, `PR #1023`, `429`, `200ms`, `v0.0.92`, `5%`).
+   Keep numbers in digit form in `narration`, with no number expansions in
+   `pronunciation_map`. Use the map only to correct genuinely mispronounced
+   acronyms, jargon, or polyphonic words. Run
    `prepare_speech.py` once to generate cached audio and word/cue timestamps.
 3. **Author a clean native `player.html`**: expose only the minimal
    `window.motionExplainer = { load({ storyboard, timeline, width, height }), seek(seconds, settled) }`

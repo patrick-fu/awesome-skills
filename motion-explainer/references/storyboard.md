@@ -55,12 +55,12 @@ runnable starter in [assets/example.free.zh.json](../assets/example.free.zh.json
   "metrics": { "before": "148ms", "after": "3ms" },
   "beats": [
     {
-      "narration": "请求一进网关，先命中热缓存，三毫秒内直接返回，数据库根本不用醒来。",
+      "narration": "请求一进网关，先命中热缓存，3ms 内直接返回，数据库根本不用醒来。",
       "pause_ms": 420,
       "anchors": [
         {"id": "gateway-enter", "word": "网关", "state": "enter", "action": "push-camera", "data": {"target": "gateway"}},
         {"id": "cache-hit", "word": "热缓存", "state": "hit", "badge": "HIT", "action": "absorb"},
-        {"word": "三毫秒", "state": "metric", "data": {"latency": "3ms"}},
+        {"word": "3ms", "state": "metric", "data": {"latency": "3ms"}},
         {"word": "数据库", "state": "idle-db", "badge": "0 QPS"}
       ]
     }
@@ -99,12 +99,19 @@ uv run --no-project scripts/prepare_speech.py storyboard.json \
   --provider auto
 ```
 
+Target 60–90 seconds for a quick share or team update. Use 2–3 minutes when
+the user explicitly requests a full walkthrough.
+
 Write each beat's `narration` as one complete semantic thought (may span
-multiple sentences) and place mid-beat visual state shifts in `anchors`:
+multiple sentences) and place mid-beat visual state shifts in `anchors`.
+`narration` is the displayed caption text. Preserve Arabic numerals and
+standard PR, MR, issue and build IDs, versions, status codes, percentages,
+and units as written (`500`, `MR !188`, `PR #1023`, `429`, `200ms`, `v0.0.92`,
+`5%`). Use digits for these forms in both Chinese and English captions.
 
 | Field | Meaning |
 | --- | --- |
-| `narration` | Display text and default spoken text (required, non-empty) |
+| `narration` | Displayed caption text and default spoken text (required, non-empty) |
 | `pronunciation_map` | Beat-level display-to-spoken terms that override matching storyboard entries |
 | `delivery.instruction` | Natural-language speaking direction for `doubao` |
 | `delivery.speed` | Per-beat speed for `doubao` and `edge`, `0.5–2.0`, default `1.0` |
@@ -127,10 +134,13 @@ generated `cues` (stripping only `occurrence` and writing authoritative `word`,
 
 ### Pronunciation Map
 
-Set `"pronunciation_map": {"SQL": "sequel", "重庆": "崇庆"}` on the storyboard
-or beat. Terms are case-sensitive and matched literally, with longer terms
-considered first and ASCII identifier boundaries respected at ASCII word
-edges. Keys and values must be trimmed strings containing a letter or digit.
+Reserve `pronunciation_map` for genuinely mispronounced acronyms, jargon, or
+polyphonic words. Leave plain numbers and their standard forms to the TTS
+engine. For example, set `"pronunciation_map": {"SQL": "sequel", "重庆": "崇庆"}`
+on the storyboard or beat. Terms are case-sensitive and matched literally,
+with longer terms considered first and ASCII identifier boundaries respected
+at ASCII word edges. Keys and values must be trimmed strings containing a
+letter or digit.
 Matching spans are replaced once for synthesis and automatic alignment.
 Projected `words` concatenate to the original `narration`. A replacement
 becomes one display token spanning its spoken timestamps. Unchanged words

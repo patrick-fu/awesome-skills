@@ -238,6 +238,17 @@ def _read_pcm16(path: Path) -> array:
     return array("f", (sample / 32768 for sample in pcm))
 
 
+def _estimate_anchor_f0(path: Path) -> float | None:
+    try:
+        with wave.open(str(path), "rb") as wav:
+            if (wav.getnchannels(), wav.getsampwidth()) != (1, 2):
+                return None
+            sample_rate = wav.getframerate()
+        return estimate_f0_hz(_read_pcm16(path), sample_rate)
+    except (OSError, EOFError, ValueError, wave.Error):
+        return None
+
+
 def _as_samples(data) -> array:
     return array("f", data.tolist() if hasattr(data, "tolist") else data)
 
@@ -368,15 +379,20 @@ def _bootstrap_anchor(
 def _synthesize_group(model, group, voice, prefix, anchor, seed_fn, load_audio_fn, write_wav_fn) -> dict:
     language = qwen_language(prefix)
     ref_audio = None
+    anchor_f0 = None
     if anchor:
         ref_audio = load_audio_fn(str(anchor["audio_path"]), sample_rate=SAMPLE_RATE)
         if _sha256(anchor["audio_path"]) != anchor["audio_sha256"]:
             raise RuntimeError("Qwen3-TTS anchor audio changed during speech preparation")
+        anchor_f0 = anchor.get("f0_hz")
+        if anchor_f0 is None:
+            anchor_f0 = _estimate_anchor_f0(anchor["audio_path"])
 
-    def generate(job, units, seed):
+    def generate(job, units, seed, temperature=LOW_VARIANCE_SAMPLING["temperature"]):
         seed_fn(seed)
         max_tokens = max_tokens_for(units)
         options = dict(text=job["text"], language=language, max_tokens=max_tokens, **LOW_VARIANCE_SAMPLING)
+        options["temperature"] = temperature
         if anchor:
             # mlx_audio Model.generate clamps repetition_penalty to >= 1.5,
             # causing progressive acceleration in Base-ICL narration.
@@ -392,15 +408,21 @@ def _synthesize_group(model, group, voice, prefix, anchor, seed_fn, load_audio_f
     valid = [candidate for _, _, _, candidate in initial if not candidate.hard_penalty]
     f0_values = [candidate.f0_hz for candidate in valid if candidate.f0_hz]
     reference_f0 = median(f0_values) if len(f0_values) >= 2 else None
+    if type(anchor_f0) in (int, float) and 0 < anchor_f0 < math.inf:
+        pool = [*f0_values, anchor_f0]
+        if len(group) == 1:
+            reference_f0 = anchor_f0
+        elif len(pool) >= 2:
+            reference_f0 = median(pool)
     reference_rate = median(candidate.rate for candidate in valid) if len(valid) >= 2 else None
 
     results = {}
     for index, job, units, best in initial:
         score = qa_score(best, reference_f0, reference_rate)
-        for seed in (SEED + 100, SEED + 200):
+        for seed, temperature in ((SEED + 100, 0.35), (SEED + 200, 0.45)):
             if not score[0]:
                 break
-            candidate = generate(job, units, seed)
+            candidate = generate(job, units, seed, temperature=temperature)
             candidate_score = qa_score(candidate, reference_f0, reference_rate)
             if candidate_score < score:
                 best, score = candidate, candidate_score

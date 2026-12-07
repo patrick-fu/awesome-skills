@@ -15,12 +15,12 @@
       },
       "beats": [
         {
-          "narration": "请求一进网关，先查热缓存。命中后三毫秒直接返回，数据库保持零查询。",
+          "narration": "请求一进网关，先查热缓存。命中后 3ms 直接返回，数据库保持零查询。",
           "pause_ms": 420,
           "anchors": [
             {"word": "网关", "state": "ingress", "action": "beam-in"},
             {"word": "热缓存", "state": "hit", "badge": "CACHE HIT", "action": "impact"},
-            {"word": "三毫秒", "state": "fast-return", "data": {"latency": "003"}},
+            {"word": "3ms", "state": "fast-return", "data": {"latency": "003"}},
             {"word": "零查询", "state": "db-idle", "badge": "DB 0 QPS"}
           ]
         }

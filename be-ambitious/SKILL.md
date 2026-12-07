@@ -2,9 +2,8 @@
 name: be-ambitious
 description: >-
   Redesign a task or plan to expert standards while preserving its goal. Use
-  only when the user invokes be-ambitious, asks to "be ambitious", or explicitly
-  requests a deeper redesign or a step change in scale for the same goal. Skip
-  routine tasks, negated requests, and discussions or evaluations of this skill.
+  only when explicitly invoked as be-ambitious or "be ambitious"; skip ordinary
+  redesigns, negated requests, and discussions of this skill.
 ---
 
 # Be Ambitious

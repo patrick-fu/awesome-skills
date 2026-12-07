@@ -1,59 +1,62 @@
 ---
 name: be-ambitious
 description: >-
-  Rewrite a task with expert depth and order-of-magnitude targets, hard
-  invariants, and falsifiable proof bars; use when explicitly invoked.
-disable-model-invocation: true
+  Redesign a task or plan to expert standards while preserving its goal. Use
+  only when the user invokes be-ambitious, asks to "be ambitious", or explicitly
+  requests a deeper redesign or a step change in scale for the same goal. Skip
+  routine tasks, negated requests, and discussions or evaluations of this skill.
 ---
 
 # Be Ambitious
 
-Turn a tame or surface-level request into a deeper, order-of-magnitude more ambitious version of the same task. Do not edit files or start executing—return only the structured analysis and the rewritten prompt, then stop for approval.
+Redesign the current proposal or latest user request around its existing goal.
+If neither is available, ask for the task. Respond in the user's language and
+keep brief follow-ups compact.
 
-## Input & Grounding
+## Grounding
 
-The task is whatever follows the invocation. If nothing follows, use the user's most recent request in this conversation; if there is none, ask for the task in one line and stop.
+Inspect the most direct evidence first: code, raw logs, benchmarks, Git history,
+or tests. Before approval, use read-only inspection or lightweight measurements
+confined to `$TMPDIR`. Before a full audit or sweep, check open threads or issues
+for overlapping work and state your boundary.
 
-When working inside a codebase or project, briefly inspect the relevant files, benchmarks, git history, or test suite first so the upgraded baseline, sources, and targets are grounded in real artifacts and real numbers.
+## Depth
 
-## Core Rules
+Identify the 2–3 moves a top practitioner would make here. Name the primary
+artifacts, the specific methods and tools, and what each would establish.
 
-- **Push depth and magnitude on the same axis; never add scope.** Escalate rigor, speed, simplicity, coverage, reliability, or cost—do not bolt on unrelated features or side quests.
-- **Extreme target, ironclad invariant.** Pair every aggressive target with a non-negotiable guardrail so the executing agent cannot cheat by dropping edge cases or breaking callers.
-- **Concrete and falsifiable, never vague.** Ban fluff ("world-class", "dramatically improve"). Use named tools, real files, concrete numbers (`10x`, `100x`, `50%` deleted, `0` remaining), universal quantifiers (`every`, `all`), or executable checks.
-- **Skip forced escalation when it does not fit.** If the task is open-ended research or genuinely requires a minimal conservative patch, say so and apply only the Depth and Verification steps rather than inventing a fake 100x goal.
+## Scale
 
-## Analysis Before Rewriting
+State the ceiling of the current approach. Pick the strongest lever for the same
+goal and set a concrete target: a 10×–100× gain against a measured baseline, a
+50%+ cut in code or workflow steps, a systematic sweep of the whole relevant
+surface, or an exhaustive proof or counterexample. Keep scope fixed. For
+open-ended research or a necessary minimal patch, skip the scale target and
+apply expert depth and verification.
 
-Name the field or engineering surface first, then answer concisely and concretely across three sections:
+## Redesigned Approach
 
-### Depth (Expert Standard)
+Present the concrete architecture, cuts, or speedup and the key trade-offs.
+Propose a small prototype for technical choices an experiment can settle and
+base the recommendation on its measurements. Leave product and preference
+decisions to the user.
 
-1. **What a top professional would do that wasn't asked for** — The 2–3 moves that separate expert work from competent work here (e.g., stating the decision served, checking base rates, profiling before optimizing, writing the counter-argument).
-2. **The rawest primary material** — Start from raw sources instead of digested summaries: code and logs, not the bug summary; dataset, not the chart; git history, not recollections; methods section, not the abstract. Name exact paths or locations when known.
-3. **Specific methods and tools** — Named techniques, libraries, profilers, fuzzers, commands, or frameworks, and why each fits. If you do not know the field well enough, say so instead of inventing tools.
+## Guardrails & Verification
 
-### Scale (Order-of-Magnitude Lever)
+- **Hard invariants.** State what must hold. If coverage is thin, establish a
+  baseline or characterization tests before implementation. Before radical
+  subtraction, recover the original design purpose from primary evidence and
+  make preserving it a **Purpose Invariant**.
+- **Proof and Honest Floor.** Define externally observable pass/fail criteria
+  and a stopping condition for each prototype. At a physical, algorithmic, or
+  architectural ceiling, reproduce the limiting result, report the measured
+  bound with the invariants intact, and stop.
 
-4. **The tame ceiling & lever** — State the modest local-minimum tweak the current request invites, then pick the sharpest escalation mode (or combine two when they reinforce each other) with a specific new target:
-   - **10x–100x leap** — Push a measurable metric (latency, throughput, memory, build time, bundle size, cost, token usage) far past tuning range.
-   - **Radical subtraction** — Delete 50%+ of code, config, dependencies, or workflow steps while preserving every required behavior.
-   - **Total systematization** — Sweep the entire history or surface (every past bug in git log into property tests, every endpoint, every config flag).
-   - **Exhaustive proof or counterexample** — Extract implicit invariants and formally verify them, fuzz them, or surface concrete counterexamples.
+## Execution boundary
 
-### Guardrails & Verification
-
-5. **The hard invariant** — What must remain strictly true so optimization or deletion cannot cut corners. For aggressive speedups or deletions where test coverage is thin, require building a benchmark or characterization test net first before changing the implementation.
-6. **The proof bar & honest floor** — An external, observable check (other than the user or the model) with explicit pass/fail criteria. Also define the **honest floor**: if the full 10x–100x target hits a real physical, algorithmic, or architectural wall, state what reproducible evidence proves the true ceiling so the agent stops with a verified win instead of faking it.
-
-## Rewrite
-
-Write the upgraded prompt in a single fenced block ready to copy or run, in the user's voice. It must include:
-
-- The raw starting material and baseline to measure from
-- The concrete methods/tools and order-of-magnitude target (when applicable)
-- The hard invariant (including test-net-first if coverage is missing)
-- The external verification bar and honest-floor ceiling proof requirement
-- An instruction to prototype any choice an experiment can settle and recommend an option based on observed evidence, while leaving product or preference choices for the user to decide
-
-Stop after the rewrite. Offer in one line to run it now; do not start executing unless the user says so.
+By default, present the redesign and stop with a one-sentence request to approve
+execution, but carry out low-risk inspection, research, or delegation explicitly
+requested in the same turn with the concrete targets, hard invariants, and Honest
+Floor in the work or task brief, and wait for explicit approval of the proposed
+action before major deletions, architectural rewrites, migrations, or external
+writes.

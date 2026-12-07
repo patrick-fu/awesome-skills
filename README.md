@@ -344,6 +344,21 @@ learner's goal, current evidence, and available time.
 Use it when the goal is understanding and retention, not merely receiving an
 answer.
 
+#### 🚀 [`be-ambitious`](./be-ambitious/SKILL.md)
+
+![Be Ambitious showcase](./be-ambitious/assets/showcase.webp)
+
+Redesign a task or plan to expert standards while preserving its original goal.
+Aim for an order-of-magnitude gain or radical simplification. Test the contracts
+that must hold before making cuts, and stop at the best result the evidence
+supports when a real limit is reached.
+
+Use only when explicitly invoked as `be-ambitious` or “be ambitious.” It delivers
+a concrete redesign with proposed changes and a way to verify them.
+
+Inspired by [Lauren Tan (@poteto)](https://x.com/poteto/status/2126754224843473374),
+[Dan McAteer (@daniel_mac8)](https://github.com/DannyMac180/skills), and Felix Rieseberg.
+
 ### 🛠️ Engineering workflow
 
 #### 🧪 [`tdd`](./tdd/SKILL.md)

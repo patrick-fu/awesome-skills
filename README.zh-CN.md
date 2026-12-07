@@ -288,6 +288,19 @@ API key 两种认证模式都支持。
 
 适合真正目标是理解和留存，而不只是拿到答案的场景。
 
+#### 🚀 [`be-ambitious`](./be-ambitious/SKILL.md)
+
+![Be Ambitious 效果展示](./be-ambitious/assets/showcase.zh-CN.webp)
+
+保留任务或计划的原始目标，按专家标准重新设计，争取数量级提升或大幅简化。
+删减前先测试必须保留的行为契约。遇到真实上限，就用可复现的证据确认能做到哪一步，并在此止步。
+
+仅在明确调用 `be-ambitious` 或说 “be ambitious” 时使用。直接给出具体的重设计方案、
+改动和验收方法。
+
+灵感来自 [Lauren Tan（@poteto）](https://x.com/poteto/status/2126754224843473374)、
+[Dan McAteer（DannyMac180/skills）](https://github.com/DannyMac180/skills) 和 Felix Rieseberg。
+
 ### 🛠️ 工程工作流
 
 #### 🧪 [`tdd`](./tdd/SKILL.md)

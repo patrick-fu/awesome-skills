@@ -8,54 +8,35 @@ description: >-
 
 # Be Ambitious
 
-Redesign the current proposal or latest user request around its existing goal.
-If neither is available, ask for the task. Respond in the user's language and
-keep brief follow-ups compact.
+Replace an incremental plan with an expert-grade redesign for the **same goal**,
+grounded in primary evidence (code, logs, benchmarks, tests, history).
 
-## Grounding
+## The Redesign
 
-Inspect the most direct evidence first: code, raw logs, benchmarks, Git history,
-or tests. Before approval, use read-only inspection or lightweight measurements
-confined to `$TMPDIR`. Before a full audit or sweep, check open threads or issues
-for overlapping work and state your boundary.
+Lead with the redesigned approach itself and scale detail to the problem.
 
-## Depth
+1. **Ceiling and lever.** Name the limit of the current approach and pick the
+   strongest lever for the same goal. Aim for a 10×–100× gain against a measured
+   baseline, a 50%+ reduction in code, layers, or steps, a systematic redesign
+   across the whole relevant surface, or an exhaustive proof or counterexample.
+   For open-ended research or a genuinely minimal fix, focus on expert depth
+   and verification.
+2. **Concrete design.** Present the architecture, cuts, or method using named
+   tools and primary artifacts. Propose a small prototype for technical choices
+   that measurements can settle. Surface product and preference choices for the
+   user.
+3. **Hard invariants.** State the behavioral contracts that must hold. Before
+   cutting, recover the original design purpose from primary evidence and
+   preserve it. Establish a baseline or characterization tests if coverage is
+   thin.
+4. **Proof and Honest Floor.** Define an externally observable pass/fail check.
+   If the target hits a physical, algorithmic, or architectural limit, prove
+   the measured ceiling with reproducible evidence, keep the invariants intact,
+   and stop there.
 
-Identify the 2–3 moves a top practitioner would make here. Name the primary
-artifacts, the specific methods and tools, and what each would establish.
+## Before Acting
 
-## Scale
-
-State the ceiling of the current approach. Pick the strongest lever for the same
-goal and set a concrete target: a 10×–100× gain against a measured baseline, a
-50%+ cut in code or workflow steps, a systematic sweep of the whole relevant
-surface, or an exhaustive proof or counterexample. Keep scope fixed. For
-open-ended research or a necessary minimal patch, skip the scale target and
-apply expert depth and verification.
-
-## Redesigned Approach
-
-Present the concrete architecture, cuts, or speedup and the key trade-offs.
-Propose a small prototype for technical choices an experiment can settle and
-base the recommendation on its measurements. Leave product and preference
-decisions to the user.
-
-## Guardrails & Verification
-
-- **Hard invariants.** State what must hold. If coverage is thin, establish a
-  baseline or characterization tests before implementation. Before radical
-  subtraction, recover the original design purpose from primary evidence and
-  make preserving it a **Purpose Invariant**.
-- **Proof and Honest Floor.** Define externally observable pass/fail criteria
-  and a stopping condition for each prototype. At a physical, algorithmic, or
-  architectural ceiling, reproduce the limiting result, report the measured
-  bound with the invariants intact, and stop.
-
-## Execution boundary
-
-By default, present the redesign and stop with a one-sentence request to approve
-execution, but carry out low-risk inspection, research, or delegation explicitly
-requested in the same turn with the concrete targets, hard invariants, and Honest
-Floor in the work or task brief, and wait for explicit approval of the proposed
-action before major deletions, architectural rewrites, migrations, or external
-writes.
+Present the redesign and ask in one sentence for approval of any pending changes
+to production code or high-impact actions (major deletions, rewrites, migrations,
+external writes). Carry out read-only research or delegation already requested
+in the same turn, with the concrete targets, invariants, and Honest Floor.

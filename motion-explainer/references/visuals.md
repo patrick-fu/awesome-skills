@@ -51,17 +51,17 @@ does **not** mean switching to a full-screen dark canvas:
   - **Red (`#e03131`)**: reserved strictly for real errors, blocks, drops, or
     risks.
 
-### Three-Voice Offline Typography
+### Offline Typography
 
-Headless rendering blocks all network traffic; use offline fonts only:
+Headless rendering blocks network traffic. Apply these roles in the bundled
+player and in custom `player.html` files.
 
-- **Handwritten reading voice** (`"HanziPen SC", "Hannotate SC",
-  "Motion Hand", "Kaiti SC", "PingFang SC", sans-serif`): uses macOS
-  `HanziPen SC` / `Hannotate SC` first for natural pen-on-paper mixed CJK/Latin
-  lettering, falling back cleanly to bundled `LXGW WenKai Lite` (`Motion Hand`,
-  inlined via `/* motion-explainer-fonts */`, SIL OFL 1.1) on Linux/Windows or
-  hosts without system handwriting fonts. Use for verdict titles, hand-annotated
-  callouts, diagram labels, and word-synced captions.
+- **Display** uses HanziPen SC for large titles, key takeaways, and short
+  flow nodes. Hannotate SC and Motion Hand cover hosts without HanziPen SC.
+- **Body** uses LXGW WenKai for word-synced captions, support cards, and
+  longer annotations. Keep `/* motion-explainer-fonts */` in the stylesheet
+  by default to inline Motion Hand (LXGW WenKai Lite, SIL OFL 1.1) for
+  offline rendering on hosts without LXGW WenKai.
 - **Monospace precision voice** (`SF Mono`, `SFMono-Regular`, `Consolas` with
   `font-variant-numeric: tabular-nums`): code, file paths, versions, logs, and
   rolling numeric metrics.
@@ -109,7 +109,7 @@ any opt-in alternative:
   mechanism—omit reflexive `ALL CAPS` eyebrow kickers, non-interactive
   decorative pills, nested cards-inside-cards, decorative `01/02` prefixes when
   sequence is not real, and fake `"LIVE"` badges. Render numbers with
-  `font-variant-numeric: tabular-nums` instead of adding a third font family.
+  `font-variant-numeric: tabular-nums` in the face assigned to their role.
 - **Direct contrast over imagery**: never fall back to generic AI purple glows.
   Over full-bleed visuals or illustrations, reserve clean negative space that
   meets contrast directly instead of covering the frame in a muddy dark scrim.

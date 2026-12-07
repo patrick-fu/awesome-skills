@@ -92,8 +92,10 @@ CSS—without boxing every scene into a fixed slide shell:
    `prepare_speech.py` once to generate cached audio and word/cue timestamps.
 3. **Author a clean native `player.html`**: expose only the minimal
    `window.motionExplainer = { load({ storyboard, timeline, width, height }), seek(seconds, settled) }`
-   contract (and optional `/* motion-explainer-fonts */` in `<style>` for
-   offline bundled handwriting fonts). You are free to omit bottom progress
+   contract. Keep `/* motion-explainer-fonts */` in `<style>` by default to
+   bundle the offline reading font. Use HanziPen SC for display titles, key
+   takeaways, and short flow nodes. Use LXGW WenKai / Motion Hand for captions,
+   support cards, and longer annotations. You are free to omit bottom progress
    bars, skip uniform top `h1` banners, place word-synced captions wherever
    each scene reads best, and design custom transitions. Just keep every frame
    strictly deterministic from `seconds`.

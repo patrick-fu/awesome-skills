@@ -40,9 +40,11 @@ device frames and raise it on surrounding characters for comedic contrast.
    use `bg: "transparent"` or `--transparent` to preserve opaque whites in eyes,
    hats, or shirts. Give the character a pose or prop tied to the content.
 3. Set `fontSize` in logical pixels for text that needs a custom size.
-   Labels default to `24` and bubbles to `20`. Both use HanziPen SC W5 for
-   mixed Chinese and English on macOS where available. The DSL reference
-   covers font aliases, file paths, and platform fallbacks.
+   Labels default to `24` and bubbles to `20`. Sketch text under 18px uses
+   bundled WenKai Lite. Larger sketch text and the clumsy, toddler, and
+   crayon defaults use HanziPen SC W5. Set `role: "title"` or `role: "body"` to
+   choose the face regardless of size. The DSL reference covers overrides
+   and platform fallbacks.
 4. For a set of figures, render two distinct compositions first. Keep the
    chosen brush and palette across the set and let each scene's action guide
    its layout.

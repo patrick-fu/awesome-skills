@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Zero-dependency procedural MS Paint, crayon & pencil-sketch doodle renderer.
 
-Uses only the Python 3 standard library and macOS system fonts to
+Uses only the Python 3 standard library, bundled and macOS system fonts to
 render a declarative JSON doodle spec into a crisp PNG (RGB8 or RGBA8
 transparent sticker), a standalone interactive HTML5 Canvas page, a chromeless
 embeddable HTML snippet, or a reusable browser JS runtime.
@@ -37,6 +37,7 @@ DEFAULT_DIM = 500
 DEFAULT_SCALE = 2
 LABEL_FONT_SIZE = 24
 BUBBLE_FONT_SIZE = 20
+SKETCH_DISPLAY_MIN = 18
 
 FIDELITIES: Dict[str, Dict[str, object]] = {
     "toddler": {
@@ -260,7 +261,9 @@ HANDWRITING_FONTS = (
     "STKaitiSC-Bold", "PingFangSC-Semibold",
 )
 FONT_FILE_SUFFIXES = {".ttf", ".otf"}
+WENKAI_PATH = Path(__file__).resolve().parents[1] / "assets/fonts/doodle-wenkai-lite.ttf"
 FONT_ALIASES = {
+    "wenkai": (str(WENKAI_PATH), "Doodle WenKai Lite"),
     "hanzipen": ("HanziPenSC-W5", "HanziPen SC"),
     "hannotate": ("HannotateSC-W7", "Hannotate SC"),
     "wawati": ("DFWaWaSC-W5", "Wawati SC"),
@@ -270,6 +273,16 @@ FONT_ALIASES = {
     "noteworthy": ("Noteworthy-Bold", "Noteworthy"),
     "marker": ("MarkerFelt-Thin", "Marker Felt"),
 }
+
+def label_size(op, centered):
+    return max(1.0, float(op.get("fontSize", BUBBLE_FONT_SIZE if centered else LABEL_FONT_SIZE)))
+
+
+def label_font(op, size, fidelity):
+    role = op.get("role")
+    body = role == "body" or (role != "title" and fidelity == "sketch" and size < SKETCH_DISPLAY_MIN)
+    return str(op.get("font") or ("wenkai" if body else "hanzipen"))
+
 
 # Each pair is an (x, y) point on a seven-unit cap height. "/" lifts the pen.
 ASCII_STROKES = {
@@ -900,14 +913,14 @@ class DoodleRenderer:
         col = self.resolve_rgb(op.get("color"), bool(op.get("accent", False)))
         texture = str(op.get("texture", self.style["texture"]))
         alpha = float(op.get("alpha", 1.0))
-        size = max(1.0, float(op.get("fontSize", BUBBLE_FONT_SIZE if centered else LABEL_FONT_SIZE)))
+        size = label_size(op, centered)
 
         native = core_text()
         if native is None:
             self.draw_ascii_text(text, op, x, y, align, centered, size, col, texture, alpha)
             return
 
-        requested = str(op.get("font") or "hanzipen")
+        requested = label_font(op, size, self.style["fidelity"])
         name = "Menlo-Bold" if op.get("mono") else FONT_ALIASES.get(requested.lower(), (requested,))[0]
         font = native.text_font(name, size)
         raster = native.rasterize(text, font, x, y, align, centered, self.w, self.h) if font else None
@@ -1103,13 +1116,14 @@ class DoodleRenderer:
 
 
 JS_RUNTIME_SOURCE = (
-    "(() => {\n  if (window.ClumsyDoodle) return;\n"
+    "((bundledWenkai) => {\n  if (window.ClumsyDoodle) return;\n"
     f"  const FIDELITIES = {json.dumps(FIDELITIES)};\n"
     f"  const MEDIUMS = {json.dumps(MEDIUMS)};\n"
     f"  const PRESETS = {json.dumps(PRESETS)};\n"
     f"  const NAMED = {json.dumps(NAMED_COLORS)};\n"
     f"  const defaultDim = {DEFAULT_DIM};\n"
     f"  const labelFontSize = {LABEL_FONT_SIZE}, bubbleFontSize = {BUBBLE_FONT_SIZE};\n"
+    f"  const sketchDisplayMin = {SKETCH_DISPLAY_MIN};\n"
     f"  const fontAliases = {json.dumps({alias: family for alias, (_, family) in FONT_ALIASES.items()})};\n"
     + r"""
   const makeRng = (seed) => { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
@@ -1213,16 +1227,28 @@ JS_RUNTIME_SOURCE = (
       let stack = handFonts;
       if (op.mono) {
         stack = 'ui-monospace,Menlo,monospace';
-      } else if (op.font) {
-        const alias = Object.hasOwn(fontAliases, op.font.toLowerCase()) && fontAliases[op.font.toLowerCase()];
-        if (alias) {
+      } else {
+        const body = op.role === 'body' ||
+          (op.role !== 'title' && st.fidelity === 'sketch' && size < sketchDisplayMin);
+        const requested = String(op.font || (body ? 'wenkai' : 'hanzipen'));
+        const key = requested.toLowerCase();
+        const alias = Object.hasOwn(fontAliases, key) && fontAliases[key];
+        if (key === 'wenkai') {
+          const source = spec.wenkaiSource || bundledWenkai;
+          stack = '"Kaiti SC","STKaiti","PingFang SC",serif';
+          if (source) {
+            const { font, ready } = customFont(source);
+            if (font.status === 'loading') pendingFonts.add(ready);
+            stack = font.family + ',' + handFonts;
+          }
+        } else if (alias) {
           if (alias !== 'HanziPen SC') stack = JSON.stringify(alias) + ',' + handFonts;
         } else {
-          const { font, ready } = customFont(op.font);
+          const { font, ready } = customFont(requested);
           if (font.status === 'loading') pendingFonts.add(ready);
-          stack = isFontFile(op.font)
+          stack = isFontFile(requested)
             ? font.family + ',' + handFonts
-            : [font.family, JSON.stringify(op.font), handFonts].join(',');
+            : [font.family, JSON.stringify(requested), handFonts].join(',');
         }
       }
 
@@ -1421,26 +1447,47 @@ JS_RUNTIME_SOURCE = (
     }
   }
   window.ClumsyDoodle = { render, mountAll, resolveStyle };
-})();"""
+})(null);"""
 )
+
+
+def font_data_url(path):
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:font/{path.suffix[1:].lower()};base64,{data}"
+
+
+@lru_cache(maxsize=1)
+def bundled_wenkai():
+    return font_data_url(WENKAI_PATH) if WENKAI_PATH.is_file() else None
+
+
+def font_notice():
+    return (WENKAI_PATH.parent / "OFL.txt").read_text(encoding="utf-8")
 
 
 def browser_spec(spec: Dict[str, object]) -> Dict[str, object]:
     # Bundle fonts into exports so local HTML and shared embeds can load them.
     font_urls = {}
     ops = []
+    fidelity = resolve_style(spec)["fidelity"]
+    needs_wenkai = False
     for op in spec.get("ops", []):
-        font = op.get("font")
-        if op.get("op") in ("label", "bubble") and font and not op.get("mono"):
-            path = Path(font).expanduser()
-            suffix = path.suffix.lower()
-            if suffix in FONT_FILE_SUFFIXES and path.is_file():
-                if path not in font_urls:
-                    data = base64.b64encode(path.read_bytes()).decode("ascii")
-                    font_urls[path] = f"data:font/{suffix[1:]};base64,{data}"
-                op = {**op, "font": font_urls[path]}
+        kind = op.get("op")
+        if kind in ("label", "bubble") and not op.get("mono"):
+            font = label_font(op, label_size(op, kind == "bubble"), fidelity)
+            if font.lower() == "wenkai":
+                needs_wenkai = True
+            elif op.get("font"):
+                path = Path(font).expanduser()
+                if path.suffix.lower() in FONT_FILE_SUFFIXES and path.is_file():
+                    if path not in font_urls:
+                        font_urls[path] = font_data_url(path)
+                    op = {**op, "font": font_urls[path]}
         ops.append(op)
-    return {**spec, "ops": ops}
+    result = {**spec, "ops": ops}
+    if needs_wenkai and (source := bundled_wenkai()):
+        result["wenkaiSource"] = source
+    return result
 
 
 def build_standalone_html(spec: Dict[str, object], title: str = "Clumsy Doodle") -> str:
@@ -1449,7 +1496,9 @@ def build_standalone_html(spec: Dict[str, object], title: str = "Clumsy Doodle")
     h = int(spec.get("height", DEFAULT_DIM))
     pixel_cls = "pixelated" if style["pixelated"] else ""
     frame_cls = "frame checker" if style["transparent"] else "frame"
-    spec_json = json.dumps(browser_spec(spec), ensure_ascii=False, indent=2).replace("</", "<\\/")
+    exported_spec = browser_spec(spec)
+    notice = f"<!--\n{font_notice()}\n-->\n" if exported_spec.get("wenkaiSource") else ""
+    spec_json = json.dumps(exported_spec, ensure_ascii=False, indent=2).replace("</", "<\\/")
     safe_title = html_mod.escape(title)
     return f"""<!doctype html>
 <html lang="en">
@@ -1457,7 +1506,7 @@ def build_standalone_html(spec: Dict[str, object], title: str = "Clumsy Doodle")
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>{safe_title}</title>
-<style>
+{notice}<style>
   * {{ box-sizing: border-box; }}
   body {{
     margin: 0; padding: 20px; background: #f6f4ef; color: #222;
@@ -1528,21 +1577,25 @@ def build_embed_snippet(
     h = int(spec.get("height", DEFAULT_DIM))
     pixel_style = "image-rendering:pixelated;image-rendering:crisp-edges;" if style["pixelated"] else ""
     safe_id = html_mod.escape(canvas_id, quote=True)
-    spec_json = json.dumps(browser_spec(spec), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    exported_spec = browser_spec(spec)
+    notice = f"<!--\n{font_notice()}\n-->\n" if exported_spec.get("wenkaiSource") else ""
+    spec_json = json.dumps(exported_spec, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     runtime_tag = f"<script>\n{JS_RUNTIME_SOURCE}\n</script>\n" if include_runtime else ""
     if declarative:
         spec_id = f"{canvas_id}-spec"
         safe_spec_id = html_mod.escape(spec_id, quote=True)
         mount_tag = "<script>window.ClumsyDoodle.mountAll();</script>\n" if include_runtime else ""
         return (
-            f'<script id="{safe_spec_id}" type="application/json">{spec_json}</script>\n'
+            notice
+            + f'<script id="{safe_spec_id}" type="application/json">{spec_json}</script>\n'
             f'<canvas id="{safe_id}" data-doodle-spec="#{safe_spec_id}" width="{w}" height="{h}" '
             f'style="display:block;max-width:100%;height:auto;{pixel_style}"></canvas>\n'
             f'{runtime_tag}'
             f'{mount_tag}'
         )
     return (
-        f'<canvas id="{safe_id}" width="{w}" height="{h}" '
+        notice
+        + f'<canvas id="{safe_id}" width="{w}" height="{h}" '
         f'style="display:block;max-width:100%;height:auto;{pixel_style}"></canvas>\n'
         f'{runtime_tag}'
         f'<script>window.ClumsyDoodle.render(document.getElementById({json.dumps(canvas_id)}), {spec_json});</script>\n'
@@ -1577,8 +1630,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.runtime_js:
         rt_path = Path(args.runtime_js)
         rt_path.parent.mkdir(parents=True, exist_ok=True)
-        rt_path.write_text(JS_RUNTIME_SOURCE + "\n", encoding="utf-8")
-        print(f"Wrote JS runtime: {rt_path} ({len(JS_RUNTIME_SOURCE.encode('utf-8'))} bytes)")
+        source = JS_RUNTIME_SOURCE
+        if wenkai := bundled_wenkai():
+            source = f"/*\n{font_notice()}\n*/\n" + source.removesuffix("(null);") + f"({json.dumps(wenkai)});"
+        rt_path.write_text(source + "\n", encoding="utf-8")
+        print(f"Wrote JS runtime: {rt_path} ({rt_path.stat().st_size} bytes)")
 
     if not (args.output or args.html or args.embed):
         return 0

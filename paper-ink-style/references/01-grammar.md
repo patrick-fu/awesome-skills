@@ -13,9 +13,9 @@ given page takes.
 - Stickers as semantic objects on real nodes; dashed connectors; verdict-sentence titles
 - TL;DR stamp card opening (a rough card carrying a TL;DR stamp and the
   verdicts); takeaway lane closing each teaching beat
-- The handwritten face is the reading voice: titles, annotations and body;
-  system sans only inside device frames and on dense scan surfaces; mono for
-  precise objects
+- HanziPen SC for display titles and takeaways, LXGW WenKai for body and
+  annotations, system sans for device frames and dense scan surfaces, and
+  mono for precise objects
 - Diagrams carry the explanation; prose carries verdicts, conditions, key facts
 - Hand-made marks on the page: scribble, tape, sticky note, rough card, band
   highlight, pencil annotation — two or more kinds, one of them on the first

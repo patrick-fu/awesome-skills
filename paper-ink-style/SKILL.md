@@ -68,7 +68,9 @@ self-check at the end of `references/03-composition.md`.
   composition and self-check, 04 practice, 05 Web & single-file HTML guide.
 - `references/motion/` — progressive motion guides (`css-beats.md` for pure-CSS
   paper-ink beats, `interactive-stage.md` for continuous `seek(t)` stages).
-- `assets/base.css` — the Web instance of the vocabulary (v1.6.0).
-- `assets/fonts/` — LXGW WenKai Lite subsets (SIL OFL) as portable fallback
-  behind `HanziPen SC` / `Hannotate SC`.
+- `assets/base.css` — the Web instance of the vocabulary (v1.7.0).
+- `assets/fonts/` — LXGW WenKai Lite subsets (SIL OFL). Inline both in single-file
+  HTML for body text. Use HanziPen SC for display, LXGW WenKai for reading
+  and annotations, system sans for dense scan and device frames, and mono for
+  precise objects.
 - `assets/snippets/`, `assets/examples/` — Web specimens; open them in a browser.

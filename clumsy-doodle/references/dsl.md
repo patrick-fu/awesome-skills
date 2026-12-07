@@ -84,20 +84,25 @@ Both ops take `fontSize` in logical canvas pixels. The defaults are `24` for
 labels and `20` for bubbles. Bubbles center the measured ink bounds on both
 axes. Leave room around the text when sizing the bubble.
 
-- PNG on macOS uses CoreText. Its default font for Chinese and English is
-  **HanziPen SC W5** (`HanziPenSC-W5`). Missing fonts and glyphs fall back in
-  order to `HannotateSC-W7`, `HannotateSC-W5`, `STKaitiSC-Bold`, and
-  `PingFangSC-Semibold`.
-- HTML uses the browser font stack
-  `"HanziPen SC","Hannotate SC","Kaiti SC","PingFang SC",sans-serif`.
-- `font` accepts the aliases `hanzipen`, `hannotate`, `wawati`, `lingwai`,
+- For `fidelity: "sketch"`, use **HanziPen SC W5** at 18px and above and
+  **WenKai Lite** below 18px. Clumsy, toddler, and the crayon preset default
+  to HanziPen SC W5 at all sizes.
+- Set `role: "title"` for HanziPen SC W5 or `role: "body"` for WenKai Lite at
+  any size. An explicit `font` overrides the role. `mono: true` overrides
+  both with `Menlo-Bold` on macOS or `ui-monospace,Menlo,monospace` in HTML.
+- `font` accepts `wenkai`, `hanzipen`, `hannotate`, `wawati`, `lingwai`,
   `kaiti`, `chalkboard`, `noteworthy`, and `marker`, an installed PostScript
   name, or a `.ttf` / `.otf` path. The CLI resolves local paths from its
-  working directory and bundles font files into HTML and embeds. With the
-  standalone JS runtime, font file URLs must be loadable by the browser.
-- Set `mono: true` to select `Menlo-Bold` on macOS or
-  `ui-monospace,Menlo,monospace` in HTML. This takes precedence over `font`
-  for labels and bubbles.
+  working directory and bundles them into HTML and embeds. Raw specs passed
+  to the browser runtime must use browser-loadable URLs for custom font files.
+- `wenkai` uses Doodle WenKai Lite, a TrueType merge of the LXGW WenKai Lite
+  Latin and common CJK subsets shipped with Paper Ink Style. CoreText opens
+  the bundled file directly. HTML and embeds inline it when needed, and
+  `--runtime-js` includes it for raw specs. See the [OFL](../assets/fonts/OFL.txt).
+- For glyphs outside the subset, CoreText tries `HanziPenSC-W5`,
+  `HannotateSC-W7`, `HannotateSC-W5`, `STKaitiSC-Bold`, and
+  `PingFangSC-Semibold`. Browsers use HanziPen SC, Hannotate SC, Kaiti SC,
+  and PingFang SC when available.
 - When CoreText is unavailable, PNG draws single-line ASCII glyphs with the
   built-in brush. Unsupported characters render as `?`.
 

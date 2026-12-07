@@ -28,12 +28,10 @@ gradient. Why: the white field makes the explanation feel clean and inspectable,
 while disciplined semantic color lets the viewer parse state quickly.
 
 ## Typographic Voice
-Favor a readable handwritten Chinese-capable voice for titles, callouts, and
-short labels - LXGW WenKai or a close WenKai-style face is the canonical feel -
-paired with a quiet sans or mono voice for compact technical tokens, file names,
-commands, and status tags. Keep text short and diagram-native. Why: the
-handwritten face gives the deck the "someone is explaining this live" quality,
-but technical identifiers still need mechanical clarity.
+Use HanziPen SC for large titles and short takeaways when a hand-lettered
+look suits the slide. Use LXGW WenKai for body text, callouts, and annotations.
+Use mono or a quiet sans for technical identifiers, file names, commands, and
+status tags. Keep text short and close to the part of the diagram it describes.
 
 ## Spatial Temperament
 It wants an organized explainer diagram: left-top title, clear card groups,

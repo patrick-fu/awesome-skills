@@ -1,11 +1,11 @@
-/* paper-ink-style · base.css v1.6.0
+/* paper-ink-style · base.css v1.7.0
    The vocabulary of Patrick Fu's personal visual language: paper-and-pencil
    engineering whiteboard (pencil-line rough cards, marker highlights, sticky
    notes and tape, hand-annotated diagrams). This is a style guide, not a
    template: take the words you need, keep the hand.
    Deliverables are single-file by default: inline this sheet in a <style>
-   block; macOS prefers HanziPen SC / Hannotate SC natively, while bundled
-   LXGW WenKai Lite subsets (or system Kai) cover cross-platform fallbacks.
+   block and inline both LXGW WenKai Lite subsets for offline body text.
+   v1.7.0: HanziPen SC for display, LXGW WenKai for body and annotations.
    v1.6.0: prioritize HanziPen SC / Hannotate SC ahead of LXGW WenKai Lite in
    --pvl-font-display for natural mixed CJK/Latin pen handwriting.
    v1.5.0: optional .pvl-doodle pixel-scribble illustration frame
@@ -48,10 +48,10 @@
   --pvl-note-pink:#ffebeef2;
   --pvl-note-blue:#e3f2fdf2;
   --pvl-note-green:#e8f5e9f2;
-  /* three type voices */
+  /* typography roles */
   --pvl-font-display:"HanziPen SC","Hannotate SC","LXGW WenKai Lite","Kaiti SC","STKaiti",cursive;
-  /* reading voice: handwritten by default; dense scan surfaces switch to sans */
-  --pvl-font-body:var(--pvl-font-display);
+  /* dense scan surfaces switch the body to sans */
+  --pvl-font-body:"LXGW WenKai","LXGW WenKai Screen","LXGW WenKai Lite","Kaiti SC","STKaiti","PingFang SC",serif;
   --pvl-font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
   --pvl-font-mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   /* shape + shadow allowlist */
@@ -90,7 +90,7 @@
 .pvl-mono{font-family:var(--pvl-font-mono);font-size:12px;line-height:1.55;color:var(--pvl-muted)}
 body{margin:0;background:var(--pvl-surface);color:var(--pvl-ink);font-family:var(--pvl-font-body);font-size:16px;line-height:1.9}
 [data-dense="true"]{--pvl-font-body:var(--pvl-font-sans)}
-h2,h3{font-family:var(--pvl-font-display);color:var(--pvl-ink)}
+h1,h2,h3{font-family:var(--pvl-font-display);color:var(--pvl-ink)}
 
 /* ---------- components ---------- */
 .pvl-card{background:var(--pvl-surface-card);border:2px solid var(--pvl-pencil-line);border-radius:var(--pvl-radius-rough);box-shadow:var(--pvl-shadow-card);padding:18px 22px;position:relative}
@@ -98,7 +98,7 @@ h2,h3{font-family:var(--pvl-font-display);color:var(--pvl-ink)}
 .pvl-highlight:before{content:"";position:absolute;inset:-2px -8px;z-index:-1;background:var(--pvl-highlight);opacity:.6;mix-blend-mode:multiply;border-radius:3px 8px 4px 6px;transform:rotate(-1deg)}
 .pvl-scribble{position:relative;display:inline-block}
 .pvl-scribble:after{content:"";pointer-events:none;position:absolute;bottom:-8px;left:-2%;width:104%;height:16px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 15' preserveAspectRatio='none'%3E%3Cpath d='M2,10 Q25,2 50,8 T98,10 M5,13 Q30,5 60,11 T95,13' fill='none' stroke='%232a2a2a' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") 50%/100% 100% no-repeat}
-.pvl-note{position:absolute;z-index:20;font-family:var(--pvl-font-display);background:var(--pvl-note-yellow);border:1px solid var(--pvl-pencil-light);border-radius:var(--pvl-radius-note);box-shadow:var(--pvl-shadow-note);backdrop-filter:blur(2px);padding:10px 14px;font-size:14px;line-height:1.6;max-width:240px}
+.pvl-note{position:absolute;z-index:20;font-family:var(--pvl-font-body);background:var(--pvl-note-yellow);border:1px solid var(--pvl-pencil-light);border-radius:var(--pvl-radius-note);box-shadow:var(--pvl-shadow-note);backdrop-filter:blur(2px);padding:10px 14px;font-size:14px;line-height:1.6;max-width:240px}
 .pvl-note--pink{background:var(--pvl-note-pink)}
 .pvl-note--blue{background:var(--pvl-note-blue)}
 .pvl-note--green{background:var(--pvl-note-green)}
@@ -229,7 +229,7 @@ html:not([data-density="tech"]) .pvl-tech-only{display:none}
 .pvl-note--rose{background:var(--pvl-note-rose)}
 .pvl-tape--warm{background:var(--pvl-tape-warm)}
 .pvl-fold{border:2px dashed var(--pvl-pencil-light);border-radius:var(--pvl-radius-fold);background:rgba(255,255,255,.55);margin:12px 0;padding:0 13px 10px}
-.pvl-fold>summary{cursor:pointer;display:inline-flex;align-items:center;gap:4px;list-style:none;font-family:var(--pvl-font-display);font-weight:700;font-size:14px;padding:9px 0 6px;color:var(--pvl-ink)}
+.pvl-fold>summary{cursor:pointer;display:inline-flex;align-items:center;gap:4px;list-style:none;font-family:var(--pvl-font-body);font-weight:700;font-size:14px;padding:9px 0 6px;color:var(--pvl-ink)}
 .pvl-fold>summary::-webkit-details-marker{display:none}
 .pvl-fold>summary:before{content:"\25B8";color:var(--pvl-path);font-size:10px}
 .pvl-fold[open]>summary:before{content:"\25BE"}
@@ -247,7 +247,7 @@ html:not([data-density="tech"]) .pvl-tech-only{display:none}
 
 .pvl-doodle{margin:12px 0;border:2px solid var(--pvl-pencil-line);border-radius:var(--pvl-radius-rough-alt);background:#ffffff;box-shadow:var(--pvl-shadow-card);overflow:hidden}
 .pvl-doodle__canvas{display:block;width:100%;height:auto;background:#ffffff;image-rendering:pixelated;image-rendering:crisp-edges}
-.pvl-doodle__cap{margin:0;padding:8px 12px;border-top:1.5px dashed var(--pvl-pencil-light);background:var(--pvl-surface-card);font-family:var(--pvl-font-display);font-size:13px;line-height:1.5;color:var(--pvl-muted)}
+.pvl-doodle__cap{margin:0;padding:8px 12px;border-top:1.5px dashed var(--pvl-pencil-light);background:var(--pvl-surface-card);font-family:var(--pvl-font-body);font-size:13px;line-height:1.5;color:var(--pvl-muted)}
 
 /* ---------- reduced-motion global guardrail ---------- */
 @media (prefers-reduced-motion:reduce){

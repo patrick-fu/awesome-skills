@@ -31,9 +31,9 @@ target behaviour directly.
 9. **Pencil ink, paper shadows.** Ink `#2a2a2a` (paper `#202723`); shadows stay
    small hard offsets or soft paper lifts; colour stays inside the semantic
    kit.
-10. **Three voices, three jobs.** Handwritten face for titles, annotations and
-    body; system sans inside device frames and on dense scan; mono for precise
-    objects.
+10. **Display and reading roles.** Use HanziPen SC for titles and takeaways
+    and LXGW WenKai for body and annotations. Use system sans inside device
+    frames and on dense scan surfaces, and mono for precise objects.
 11. **Motion reveals argument state.** When explaining state shifts, causal
     flow, or before/after deltas, prefer in-place motion over walls of static
     3-column boxes — load [motion/css-beats.md](motion/css-beats.md) for

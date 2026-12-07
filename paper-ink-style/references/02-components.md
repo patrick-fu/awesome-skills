@@ -25,7 +25,7 @@ fix both and bump the `base.css` version.
 | pen blue | `#0066cc` | annotation arrows outside device frames |
 | radii | rough `255px 15px 225px/15px 225px 15px 255px`; alt `14px 6px 14px 6px/6px 14px 6px 14px`; clean `16px`; board `20px`; note `2px 15px`; fold `11px`; device `48px`; pill `999px` | the shape allowlist |
 | shadows | card `2px 2px` ink .05; note `3px 5px 12px` .08; hard `3px 4px 0` .12; lift `7px 8px 0` .12; pencil `2.5px 3px 0` .85; device layered | hard offsets or paper lifts |
-| type roles | handwritten face = titles, annotations, body; system sans = inside device frames and dense scan; mono = precise objects | the three voices |
+| type roles | HanziPen SC = display; LXGW WenKai = body; system sans = device frames and dense scan; mono = precise objects | split display and reading |
 | type floors | body >= 14px; mono >= 10.5px; dense scan 10.5-13px sans | readability |
 | spring ease | `--pvl-ease-spring` (`linear(...)` with `cubic-bezier(.22,1.25,.36,1)` fallback) | crisp paper-card settle |
 | keyword sizing | `interpolate-size: allow-keywords` on `:root` | native `0 → auto` fold transition |
@@ -49,11 +49,11 @@ structure on the Web, reproduce parameters elsewhere.
 | reading layers | density | plain vs technical layer | `html:not([data-density="tech"]) .pvl-tech-only{display:none}` | `.pvl-tech-only`, `[data-density]` |
 | whole-card expand | core | deep layer on click | body shows on `aria-expanded="true"`; hover leaves layout untouched | `.pvl-expand` + `aria-expanded` |
 
-Type voices: handwritten face (`HanziPen SC` → `Hannotate SC` → bundled `LXGW WenKai Lite` → system Kai fallback) is
-the reading voice — titles, annotations and body all speak it. System sans
-appears only inside realistic device frames and on dense scan surfaces
-(`<html data-dense="true">`). Mono speaks for precise objects (versions, files,
-logs, IDs, `tabular-nums` metrics).
+Use `--pvl-font-display` (HanziPen SC) for headings and takeaways. Body copy,
+ledes, sticky notes, fold summaries, and doodle captions use `--pvl-font-body`
+(LXGW WenKai with bundled WenKai Lite subsets). Use system sans inside
+realistic device frames and on dense scan surfaces (`<html data-dense="true">`).
+Use mono for versions, files, logs, IDs, and `tabular-nums` metrics.
 
 TL;DR and framed asides are compositions: a rough card carrying a
 `.pvl-badge` stamp in the semantic colour plus the verdict bullets; pencil

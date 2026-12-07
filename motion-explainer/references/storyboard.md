@@ -18,6 +18,7 @@ uv run --no-project scripts/motion_explainer.py validate storyboard.json
 | `title` | Yes | Video title and MP4 metadata title |
 | `language` | No | BCP-47 tag (`zh-CN`, `en-US`, `ja-JP`, `ko-KR`, ...); defaults to `zh-CN` in `prepare_speech.py` |
 | `speech_provider` | No | `auto`, `doubao`, `qwen3-mlx`, `edge`, or `supplied` |
+| `speed` | No | Whole-script speed for generated `qwen3-mlx` narration, `0.5–2.0`, default `1.0` |
 | `voice` | No | Voice ID for the selected TTS provider (or macOS `say` fallback) |
 | `speech_rate` | No | Words per minute for macOS `say` (`80–400`, default `180`) |
 | `tts_command` | No | Direct CLI fallback without word timestamps; argv array containing `{text_file}`, `{output}`, optional `{voice}` |
@@ -105,8 +106,8 @@ multiple sentences) and place mid-beat visual state shifts in `anchors`:
 | --- | --- |
 | `narration` | Display text and default spoken text (required, non-empty) |
 | `pronunciation_map` | Beat-level display-to-spoken terms that override matching storyboard entries |
-| `delivery.instruction` | Natural-language speaking direction (`doubao`, `qwen3-mlx`) |
-| `delivery.speed` | `0.5–2.0`, default `1.0` |
+| `delivery.instruction` | Natural-language speaking direction for `doubao` |
+| `delivery.speed` | Per-beat speed for `doubao` and `edge`, `0.5–2.0`, default `1.0` |
 | `pause_ms` | Trailing silence after the beat (`0–30000`, default `350`), rounded up to whole video frames |
 | `anchors` | Keyword string or `{word, id?, occurrence?, ...custom}` object carrying arbitrary semantic fields (`state`, `action`, `badge`, `data`, `camera`, etc.) and optional non-negative `focus` / positive `show` |
 

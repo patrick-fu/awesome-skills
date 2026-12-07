@@ -23,6 +23,8 @@ Installed only on macOS Apple Silicon (arm64) after explicit user approval via
 
 - `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit` — MLX 8-bit quantization
   of `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` (**Apache-2.0**).
+- `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit` — MLX 8-bit quantization
+  of `Qwen/Qwen3-TTS-12Hz-1.7B-Base` (**Apache-2.0**).
 - `mlx-community/Qwen3-ForcedAligner-0.6B-8bit` — MLX 8-bit quantization of
   `Qwen/Qwen3-ForcedAligner-0.6B` (**Apache-2.0**).
 - `mlx-audio` (MIT), `mlx` (MIT), `transformers` (Apache-2.0),

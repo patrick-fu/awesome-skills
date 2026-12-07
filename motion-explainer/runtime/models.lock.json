@@ -4,12 +4,18 @@
   "python": "3.12",
   "requirements_in": "requirements.in",
   "minimum_memory_gib": 16,
-  "estimated_disk_gib": 4.64,
+  "estimated_disk_gib": 7.52,
   "estimated_peak_gpu_gib": 6.5,
   "models": {
     "tts": {
       "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit",
       "revision": "41d3337e8b7f2843a75841595fc14e4b9a7a4b96",
+      "license": "Apache-2.0",
+      "estimated_mib": 2950
+    },
+    "tts_base": {
+      "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
+      "revision": "e7dd0585652209fa0d7783659aad4e8a324de11c",
       "license": "Apache-2.0",
       "estimated_mib": 2950
     },

@@ -128,10 +128,14 @@ recording is allowed.
      configure Doubao Seed-TTS 2.0 for the best result. If they prefer not to
      set up a cloud API, fall back cleanly to local or zero-key options below.
 2. **Local Offline MLX (`qwen3-mlx`, macOS Apple Silicon 16 GB+ recommended)**:
-   - Runs `Qwen3-TTS 1.7B (8-bit)` and `Qwen3-ForcedAligner 0.6B (8-bit)`
-     sequentially in separate processes so GPU memory never stacks (~6.5 GB
-     peak GPU RAM, ~4.64 GB total disk, Apache 2.0 weights), with automatic
-     `ffmpeg loudnorm` loudness normalization and full word-level sync.
+   - Uses a cached voice reference for Base-ICL when the speaker's native
+     language matches the script or a custom anchor is available. CustomVoice
+     creates the reference on first use and handles fallback narration.
+   - Uses one top-level storyboard `speed` for the whole script. Retries beats
+     that fail acoustic checks and applies linear gain toward −18 dBFS RMS.
+     Qwen3-ForcedAligner adds word timestamps in a separate process.
+   - Full setup uses ~7.52 GiB of disk and Apache-2.0 weights. The Qwen TTS
+     models load sequentially (~6.5 GiB estimated peak GPU memory).
    - Check readiness with `scripts/manage_runtime.py inspect --json`. On
      `SETUP_REQUIRED`, read [references/setup.md](references/setup.md), report
      disk size, memory requirements, and storage path (external disk supported

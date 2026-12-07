@@ -45,23 +45,25 @@ near-zero RAM overhead.
 
 ## Option 2 (Fully Offline, Apple Silicon 16 GB+): Local Qwen3-TTS 1.7B + ForcedAligner 0.6B (MLX)
 
-Runs completely offline with Apache-2.0 weights, delivery instructions, and
-accurate local word timestamps (`Qwen3-ForcedAligner-0.6B-8bit`), with automatic
-`ffmpeg loudnorm` loudness normalization. TTS and Aligner run in separate
-sequential subprocesses so GPU memory never stacks.
+Runs completely offline after setup using Apache-2.0 weights. CustomVoice
+creates a local reference for Base-ICL on first use. The two TTS models load
+sequentially, and `Qwen3-ForcedAligner-0.6B-8bit` runs in a separate process.
+`doctor --json` reports `tts_mode_default` and `anchors_cache_dir`. An existing
+runtime without a complete pinned Base snapshot stays READY in CustomVoice
+mode. Run `setup` to add Base to that installation.
 
 - **Platform & resource requirements**:
   - **macOS Apple Silicon (arm64)** only. Other OS/architectures must not run setup.
   - **Unified memory**: **16 GB+ recommended** (measured Metal GPU peak ~6.5 GB
     for TTS, ~2.1 GB for Aligner).
-  - **Disk space**: **~4.64 GB total** (~2.88 GB TTS + ~1.20 GB Aligner +
-    ~0.56 GB isolated Python venv).
+  - **Disk space**: **~7.52 GiB total** (~2.88 GiB each for Base and CustomVoice,
+    ~1.20 GiB for the aligner, and ~0.56 GiB for the Python venv).
 - **Workflow (never download without explicit user approval)**:
   1. Inspect host readiness and storage paths first:
      ```bash
      uv run --no-project <skill-dir>/scripts/manage_runtime.py inspect --json
      ```
-  2. Report the platform check, unified memory, estimated ~4.64 GB download, and
+  2. Report the platform check, unified memory, estimated ~7.52 GiB footprint, and
      default install directories (`~/Library/Application Support/motion-explainer/`).
   3. If the user prefers an external SSD or custom storage root, check and save
      distinct non-overlapping `app-root` and `cache-root` directories first (this

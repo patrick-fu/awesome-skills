@@ -14,12 +14,17 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_DIR = SKILL_ROOT / "runtime"
 LOCK_FILE = RUNTIME_DIR / "models.lock.json"
+REQUIRED_BASE_SNAPSHOT_FILES = (
+    "config.json", "model.safetensors", "tokenizer_config.json", "vocab.json",
+    "merges.txt", "speech_tokenizer/config.json", "speech_tokenizer/model.safetensors",
+)
 
 
 def config_dir() -> Path:
@@ -81,6 +86,30 @@ def is_apple_silicon() -> bool:
     return platform.system() == "Darwin" and platform.machine() == "arm64"
 
 
+def _is_valid_base_snapshot(snapshot_dir: Path, expected_revision: str) -> bool:
+    if snapshot_dir.name != expected_revision or snapshot_dir.is_symlink():
+        return False
+    try:
+        return all(path.is_file() and path.stat().st_size > 0
+                   for path in (snapshot_dir / name for name in REQUIRED_BASE_SNAPSHOT_FILES))
+    except OSError:
+        return False
+
+
+def _resolve_optional_base_dir(meta: dict, lock: dict) -> Path | None:
+    base = lock["models"].get("tts_base")
+    if not base:
+        return None
+    revision = base["revision"]
+    explicit = meta.get("base_model_dir")
+    if (isinstance(explicit, str) and meta.get("base_model_revision", revision) == revision
+            and _is_valid_base_snapshot(Path(explicit), revision)):
+        return Path(explicit)
+    hub_repo = "models--" + base["repo"].replace("/", "--")
+    snapshot = Path(meta["hf_home"]) / "hub" / hub_repo / "snapshots" / revision
+    return snapshot if _is_valid_base_snapshot(snapshot, revision) else None
+
+
 def resolve_ready_runtime() -> dict | None:
     try:
         storage = load_storage()
@@ -96,12 +125,17 @@ def resolve_ready_runtime() -> dict | None:
         align_dir = Path(meta.get("aligner_model_dir", ""))
         if not (python_bin.is_file() and tts_dir.is_dir() and align_dir.is_dir()):
             return None
+        base_dir = _resolve_optional_base_dir(meta, lock)
         return {
             "runtime_version": meta["runtime_version"],
             "python": str(python_bin),
             "hf_home": meta["hf_home"],
             "tts_model_dir": str(tts_dir),
             "aligner_model_dir": str(align_dir),
+            "base_model_dir": str(base_dir) if base_dir else None,
+            "base_model_revision": lock["models"]["tts_base"]["revision"] if base_dir else None,
+            "tts_model_revision": lock["models"]["tts"]["revision"],
+            "anchors_cache_dir": str(Path(storage["cache_root"]) / "anchors" / "v1"),
             "storage": storage,
         }
     except (OSError, ValueError, KeyError):
@@ -175,14 +209,14 @@ def setup_runtime(force: bool = False) -> dict:
             raise RuntimeError(f"Missing required tool: {tool}")
     lock = load_lock()
     storage = load_storage()
-    if not force:
-        existing = resolve_ready_runtime()
-        if existing:
-            return {"status": "READY", "reused": True, **existing}
+    base = lock["models"].get("tts_base")
+    existing = None if force else resolve_ready_runtime()
+    if existing and (not base or existing.get("base_model_dir")):
+        return {"status": "READY", "reused": True, **existing}
     app_root = Path(storage["app_root"])
     cache_root = Path(storage["cache_root"])
     venv_dir = app_root / "venvs" / lock["runtime_version"]
-    hf_home = cache_root / "huggingface"
+    hf_home = Path(existing["hf_home"]) if existing else cache_root / "huggingface"
     uv_cache = cache_root / "uv"
     for directory in [app_root / "venvs", hf_home, uv_cache]:
         directory.mkdir(parents=True, exist_ok=True)
@@ -191,26 +225,35 @@ def setup_runtime(force: bool = False) -> dict:
     env["UV_CACHE_DIR"] = str(uv_cache)
     env["HF_HOME"] = str(hf_home)
 
-    python_bin = venv_dir / "bin" / "python"
-    if force or not python_bin.is_file():
-        run_step(["uv", "venv", str(venv_dir), "--python", lock["python"], "--clear"], env=env)
-    req_file = RUNTIME_DIR / lock["requirements_in"]
-    run_step(["uv", "pip", "install", "--python", str(python_bin), "-r", str(req_file)], env=env)
+    if existing:
+        python_bin = Path(existing["python"])
+        resolved = {key: existing[key] for key in ("tts_model_dir", "aligner_model_dir")}
+        models = {"base_model_dir": base}
+    else:
+        python_bin = venv_dir / "bin" / "python"
+        if force or not python_bin.is_file():
+            run_step(["uv", "venv", str(venv_dir), "--python", lock["python"], "--clear"], env=env)
+        req_file = RUNTIME_DIR / lock["requirements_in"]
+        run_step(["uv", "pip", "install", "--python", str(python_bin), "-r", str(req_file)], env=env)
+        resolved = {}
+        models = {
+            "tts_model_dir": lock["models"]["tts"],
+            "aligner_model_dir": lock["models"]["aligner"],
+        }
+        if base:
+            models["base_model_dir"] = base
 
-    # Download exact pinned snapshots and verify MLX GPU availability
     download_code = (
         "import json, sys; from huggingface_hub import snapshot_download; "
         "import mlx.core as mx, mlx_audio; "
-        "tts = snapshot_download(sys.argv[1], revision=sys.argv[2]); "
-        "align = snapshot_download(sys.argv[3], revision=sys.argv[4]); "
-        "print(json.dumps({'tts_model_dir': tts, 'aligner_model_dir': align, 'device': str(mx.default_device())}))"
+        "paths = {key: snapshot_download(model['repo'], revision=model['revision']) "
+        "for key, model in json.loads(sys.argv[1]).items()}; "
+        "print(json.dumps(dict(paths, device=str(mx.default_device()))))"
     )
-    out = run_step([
-        str(python_bin), "-c", download_code,
-        lock["models"]["tts"]["repo"], lock["models"]["tts"]["revision"],
-        lock["models"]["aligner"]["repo"], lock["models"]["aligner"]["revision"],
-    ], env=env)
-    resolved = json.loads(out.strip().splitlines()[-1])
+    out = run_step([str(python_bin), "-c", download_code, json.dumps(models)], env=env)
+    resolved.update(json.loads(out.strip().splitlines()[-1]))
+    if base and not _is_valid_base_snapshot(Path(resolved["base_model_dir"]), base["revision"]):
+        raise RuntimeError("Downloaded Qwen3-TTS Base snapshot is incomplete or has the wrong revision")
 
     meta = {
         "schema_version": 1,
@@ -221,10 +264,13 @@ def setup_runtime(force: bool = False) -> dict:
         "aligner_model_dir": resolved["aligner_model_dir"],
         "device": resolved["device"],
     }
+    if base:
+        meta.update(base_model_dir=resolved["base_model_dir"], base_model_revision=base["revision"])
     meta_path = active_runtime_file(storage)
-    tmp_path = meta_path.with_suffix(".tmp")
-    tmp_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    tmp_path.replace(meta_path)
+    with tempfile.TemporaryDirectory(dir=meta_path.parent) as tmp:
+        tmp_path = Path(tmp) / meta_path.name
+        tmp_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp_path.replace(meta_path)
     return {"status": "READY", "reused": False, **meta}
 
 
@@ -240,7 +286,10 @@ def doctor_runtime() -> dict:
         "import json, mlx.core as mx, mlx_audio; print(json.dumps({'mlx_audio': getattr(mlx_audio, '__version__', 'installed'), 'device': str(mx.default_device())}))"
     ], env=env)
     details = json.loads(probe.strip().splitlines()[-1])
-    return {"ok": True, "status": "READY", **ready, **details}
+    return {
+        "ok": True, "status": "READY", **ready, **details,
+        "tts_mode_default": "base-icl" if ready["base_model_dir"] else "custom-voice",
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -36,12 +36,12 @@ Ordered with warm, conversational Sweet-Peach-like female voices first, followed
 
 ---
 
-## 2. Local Qwen3-TTS 1.7B CustomVoice MLX (`qwen3-mlx`)
+## 2. Local Qwen3-TTS 1.7B MLX (`qwen3-mlx`)
 
 All 9 built-in speakers support 10 languages (`Chinese`, `English`, `Japanese`,
-`Korean`, `French`, `German`, `Spanish`, `Portuguese`, `Italian`, `Russian`)
-plus natural-language `delivery.instruction`. Matching a speaker's native
-language yields the best accent and cadence:
+`Korean`, `French`, `German`, `Spanish`, `Portuguese`, `Italian`, `Russian`).
+Matching the script to the speaker's native language enables automatic anchor
+generation for Base-ICL. The native-language groups are listed below.
 
 ### Chinese (`zh-CN`)
 1. **`serena`** *(default)*: warm, gentle young female voice with natural breaths.
@@ -56,6 +56,27 @@ language yields the best accent and cadence:
 ### Japanese & Korean
 - **Japanese (`ja-JP`)**: **`ono_anna`** *(default)* — light, nimble Japanese female voice.
 - **Korean (`ko-KR`)**: **`sohee`** *(default)* — warm, expressive Korean female voice.
+
+### Voice reference and delivery
+
+With the Base snapshot installed, the first run for a native speaker and
+language generates a short reference clip with CustomVoice. Later runs verify
+and reuse it from `<anchors_cache_dir>/<voice>/<language-prefix>/`.
+An unavailable Base snapshot or a pairing without a usable anchor uses
+CustomVoice with steady narration instructions.
+
+To supply a reference for a pairing, place 24 kHz mono PCM-16 `anchor.wav` and
+its `anchor.json` in that directory. Match `voice` and `language` to the directory
+names, use `schema_version: 1` and `source: "custom"`, and record the verbatim
+transcript as `ref_text` and the WAV's SHA-256 as `audio_sha256`. The manifest
+also records `custom_voice_revision`, `duration_seconds`, and `f0_hz`. Use
+independent regular files inside the cache and preserve the pairing while a
+batch is running. Changing the audio or transcript requires a new speech
+output directory.
+
+Qwen applies the top-level storyboard `speed` to every generated beat. Empty,
+runaway, short, or acoustically inconsistent beats get up to two retries.
+Linear gain targets −18 dBFS RMS and limits peak amplitude to 0.95.
 
 ---
 

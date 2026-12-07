@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+from functools import cache
 import hashlib
 from itertools import groupby
 import json
@@ -217,7 +218,8 @@ def owned_speech_dir(output: Path) -> bool:
     return False
 
 
-def resolve_provider(requested: str | None, board: dict, all_supplied: bool, session: dict | None) -> str:
+def resolve_provider(requested: str | None, board: dict, all_supplied: bool, session: dict | None,
+                     resolve_qwen_runtime) -> str:
     chosen = requested or board.get("speech_provider") or (session.get("provider") if session else None) or "auto"
     if chosen != "auto":
         return chosen
@@ -225,7 +227,7 @@ def resolve_provider(requested: str | None, board: dict, all_supplied: bool, ses
         return "supplied"
     if os.environ.get("DOUBAO_APPID") and os.environ.get("DOUBAO_ACCESS_TOKEN"):
         return "doubao"
-    if manage_runtime.resolve_ready_runtime():
+    if resolve_qwen_runtime():
         return "qwen3-mlx"
     raise ValueError(
         "SETUP_REQUIRED: No configured TTS provider found. "
@@ -264,12 +266,21 @@ def run_qwen3_mlx_batch(runtime: dict, mode: str, jobs: list[dict]) -> None:
     with tempfile.TemporaryDirectory(prefix=f".qwen3-{mode}-") as tmp:
         batch_file = Path(tmp) / "jobs.json"
         batch_file.write_text(json.dumps(jobs, ensure_ascii=False, indent=2), encoding="utf-8")
-        proc = subprocess.run([
+        cmd = [
             runtime["python"], str(worker),
             "--mode", mode,
             "--model-dir", model_dir,
             "--batch", str(batch_file),
-        ], env=env, capture_output=True, text=True)
+        ]
+        if mode == "tts":
+            for flag, key in (
+                ("--base-model-dir", "base_model_dir"),
+                ("--anchors-cache-dir", "anchors_cache_dir"),
+                ("--custom-voice-revision", "tts_model_revision"),
+            ):
+                if runtime.get(key):
+                    cmd.extend([flag, runtime[key]])
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
         if proc.returncode != 0:
             raise RuntimeError(f"Qwen3 MLX {mode} failed: {(proc.stderr or proc.stdout).strip()[-1500:]}")
 
@@ -295,7 +306,8 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
             raise ValueError("Invalid speech context; inspect it and use a new output directory")
 
     all_supplied = all("audio" in beat for scene in board["scenes"] for beat in scene["beats"])
-    resolved_provider = resolve_provider(provider, board, all_supplied, session)
+    resolve_qwen_runtime = cache(manage_runtime.resolve_ready_runtime)
+    resolved_provider = resolve_provider(provider, board, all_supplied, session, resolve_qwen_runtime)
     board["speech_provider"] = resolved_provider
 
     if voice_override:
@@ -313,6 +325,37 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
             section_id = str(uuid.uuid4())
     elif session_exists and session.get("provider") and session.get("provider") != resolved_provider:
         raise ValueError("Speech provider changed for existing output directory; use a new output directory")
+
+    qwen_runtime = None
+    qwen_settings = {}
+    if resolved_provider == "qwen3-mlx" and not all_supplied:
+        import qwen3_mlx_tts as qwen
+
+        speed = board.get("speed", 1.0)
+        if type(speed) not in (int, float) or not 0.5 <= speed <= 2.0:
+            raise ValueError("Storyboard speed must be between 0.5 and 2.0")
+        qwen_runtime = resolve_qwen_runtime()
+        if not qwen_runtime:
+            raise ValueError(
+                "SETUP_REQUIRED: Local Qwen3-TTS MLX runtime is not installed. "
+                "Inspect host readiness with `manage_runtime.py inspect --json` and run `manage_runtime.py setup` after user approval."
+            )
+        qwen_settings = {
+            "speed": speed, "tts_mode": "custom-voice", "seed": qwen.SEED,
+            "instruction": qwen.stable_instruction_for(language),
+        }
+        if qwen_runtime.get("base_model_dir"):
+            voice = board["voice"].lower()
+            prefix = qwen.language_prefix(language)
+            revision = qwen_runtime["tts_model_revision"]
+            anchor = qwen.read_cached_anchor(Path(qwen_runtime["anchors_cache_dir"]), voice, prefix, revision)
+            identity = qwen.anchor_identity_for(voice, prefix, anchor, revision)
+            if identity:
+                qwen_settings.update(
+                    tts_mode="base-icl", base_model_revision=qwen_runtime["base_model_revision"],
+                    anchor_identity=identity, instruction=None,
+                    anchor_ref_text=anchor["ref_text"] if anchor and anchor["source"] == "custom" else qwen.bootstrap_ref_text(language),
+                )
 
     jobs = []
     need_supplied_align = False
@@ -373,10 +416,11 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
                     "format": "wav",
                     "enable_subtitle": True,
                 }
-                if resolved_provider in ("doubao", "qwen3-mlx"):
-                    request["instruction"] = delivery.get("instruction", default_instruction_for(language))
                 if resolved_provider == "doubao":
+                    request["instruction"] = delivery.get("instruction", default_instruction_for(language))
                     request["section_id"] = section_id
+                elif resolved_provider == "qwen3-mlx":
+                    request.update(qwen_settings)
 
             if request["provider"] != "supplied":
                 spoken_narration = "".join(spoken for _, spoken in pronunciation_spans(board, beat))
@@ -407,21 +451,12 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
     if pending_generated and (session_exists or any(job[6] for job in generated)):
         raise ValueError("Incomplete speech context; use a new output directory to regenerate the continuous narration")
 
-    qwen_runtime = None
-    if pending_generated:
-        if resolved_provider == "doubao":
-            missing = [name for name in ["DOUBAO_APPID", "DOUBAO_ACCESS_TOKEN"] if not os.environ.get(name)]
-            if missing:
-                raise ValueError(f"Missing environment variables: {', '.join(missing)}")
-        elif resolved_provider == "qwen3-mlx":
-            qwen_runtime = manage_runtime.resolve_ready_runtime()
-            if not qwen_runtime:
-                raise ValueError(
-                    "SETUP_REQUIRED: Local Qwen3-TTS MLX runtime is not installed. "
-                    "Inspect host readiness with `manage_runtime.py inspect --json` and run `manage_runtime.py setup` after user approval."
-                )
+    if pending_generated and resolved_provider == "doubao":
+        missing = [name for name in ["DOUBAO_APPID", "DOUBAO_ACCESS_TOKEN"] if not os.environ.get(name)]
+        if missing:
+            raise ValueError(f"Missing environment variables: {', '.join(missing)}")
     if pending_supplied_align and not qwen_runtime:
-        qwen_runtime = manage_runtime.resolve_ready_runtime()
+        qwen_runtime = resolve_qwen_runtime()
         if not qwen_runtime:
             raise ValueError("SETUP_REQUIRED: --align-supplied requires the local Qwen3 MLX runtime (`manage_runtime.py setup`).")
 
@@ -465,6 +500,8 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
                     "language": language,
                     "instruction": request["instruction"],
                     "speed": request["speed"],
+                    "anchor_identity": request.get("anchor_identity"),
+                    "anchor_ref_text": request.get("anchor_ref_text"),
                     "output": str(audio),
                 }
                 for _, _, request, audio, _, _, _, _ in pending_generated
@@ -530,6 +567,7 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
         "beats": len(jobs),
         "synthesized": synthesized,
         "reused": len(jobs) - synthesized,
+        **({"tts_mode": qwen_settings.get("tts_mode")} if resolved_provider == "qwen3-mlx" else {}),
     }
 
 

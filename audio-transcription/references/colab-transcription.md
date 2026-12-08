@@ -26,7 +26,7 @@ approved cloud processing for this material.
 ## Engine routing (agent decision rule, not a user option)
 
 Measured 2026-11-20/21 on T4 across 10 cases (WER/CER vs verbatim ground
-truth; see life-context task `colab-asr-pipeline`):
+truth; `colab-asr-pipeline` benchmark):
 
 | Material | Engine | Reason |
 | --- | --- | --- |

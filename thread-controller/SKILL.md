@@ -17,8 +17,7 @@ execution within the user's authorization.
 
 This skill is user-invoked (`$thread-controller`) and does not replace ordinary
 project threads. Within a single project, normal threads work directly against
-the project's repository or shared context store (`work-context` /
-`life-context`) and use in-thread delegation without loading a controller
+the project's repository or shared context store and use in-thread delegation without loading a controller
 skill.
 
 Keep one active coordinator per scope and recover that scope from the user's

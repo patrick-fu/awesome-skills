@@ -456,13 +456,104 @@ def _optional_audit(page):
     )
 
 
+_DOM_PREFLIGHT_JS = r"""() => {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+  const issues = [];
+  const seen = new Set();
+  const push = (msg) => { if (!seen.has(msg) && issues.length < 24) { seen.add(msg); issues.push(msg); } };
+  const isVisible = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.05) return false;
+    let cur = el.parentElement;
+    while (cur && cur !== document.documentElement) {
+      const pcs = getComputedStyle(cur);
+      if (pcs.display === 'none' || pcs.visibility === 'hidden' || parseFloat(pcs.opacity) <= 0.05) return false;
+      cur = cur.parentElement;
+    }
+    return true;
+  };
+  const clippedByInnerAncestor = (el) => {
+    let cur = el.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.id === 'stage') { cur = cur.parentElement; continue; }
+      const cs = getComputedStyle(cur);
+      if (/(hidden|clip|auto|scroll)/.test(cs.overflowX + ' ' + cs.overflowY)) {
+        const pr = cur.getBoundingClientRect();
+        if (pr.left >= -2 && pr.top >= -2 && pr.right <= vw + 2 && pr.bottom <= vh + 2) return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  };
+  const labelOf = (el) => {
+    const id = el.id ? '#' + el.id : '';
+    const cls = typeof el.className === 'string' && el.className.trim()
+      ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+    const txt = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return el.tagName.toLowerCase() + id + cls + (txt ? ` "${txt}"` : '');
+  };
+
+  const captionEls = Array.from(document.querySelectorAll('#caption,[data-caption],.caption'))
+    .filter(el => isVisible(el) && (el.textContent || '').trim().length > 0)
+    .map(el => ({ el, r: el.getBoundingClientRect() }))
+    .filter(c => c.r.width >= 10 && c.r.height >= 10);
+
+  const targets = document.querySelectorAll('h1,h2,h3,h4,p,svg,canvas,img,table,pre,blockquote,[data-audit-target]');
+  for (const el of targets) {
+    if (!isVisible(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) continue;
+
+    // 1. Low-resolution raster/canvas check (ignores explicit .pixelated)
+    if ((el.tagName === 'CANVAS' || el.tagName === 'IMG') && r.width >= 64 && r.height >= 24 && !el.classList.contains('pixelated')) {
+      const bw = el.tagName === 'CANVAS' ? el.width : el.naturalWidth;
+      const bh = el.tagName === 'CANVAS' ? el.height : el.naturalHeight;
+      const needW = Math.round(r.width * dpr), needH = Math.round(r.height * dpr);
+      if (bw > 0 && bh > 0 && (bw < needW * 0.85 || bh < needH * 0.85)) {
+        push(`dom: low-res ${labelOf(el)} (${bw}x${bh} backing vs ${needW}x${needH} rendered)`);
+      }
+    }
+
+    // 2. Partial viewport overflow (intersects stage yet sticks out > 2px)
+    const intersects = r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh;
+    if (intersects && !clippedByInnerAncestor(el)) {
+      const edges = [];
+      if (r.left < -2) edges.push(`left=${Math.round(r.left)}`);
+      if (r.top < -2) edges.push(`top=${Math.round(r.top)}`);
+      if (r.right > vw + 2) edges.push(`right=${Math.round(r.right)}>${vw}`);
+      if (r.bottom > vh + 2) edges.push(`bottom=${Math.round(r.bottom)}>${vh}`);
+      if (edges.length) {
+        push(`dom: viewport overflow ${labelOf(el)} (${edges.join(', ')})`);
+      }
+    }
+
+    // 3. Caption safe-zone overlap
+    for (const cap of captionEls) {
+      if (el === cap.el || el.contains(cap.el) || cap.el.contains(el)) continue;
+      if (el.tagName === 'SVG' && el.parentElement && el.parentElement.contains(cap.el)) continue;
+      const ox = Math.min(r.right, cap.r.right) - Math.max(r.left, cap.r.left);
+      const oy = Math.min(r.bottom, cap.r.bottom) - Math.max(r.top, cap.r.top);
+      if (ox > 4 && oy > 4) {
+        push(`dom: overlaps caption ${labelOf(el)} (${Math.round(ox)}x${Math.round(oy)}px)`);
+      }
+    }
+  }
+  return issues;
+}"""
+
+
+def _dom_geometry_preflight(page):
+    return page.evaluate(_DOM_PREFLIGHT_JS)
+
+
 def _screenshot_bytes(page, frame_format, cdp=None):
     if cdp is not None:
-        params = {"format": "png"} if frame_format == "png" else {"format": "jpeg", "quality": 92}
+        params = {"format": "png"} if frame_format == "png" else {"format": "jpeg", "quality": 95}
         return base64.b64decode(cdp.send("Page.captureScreenshot", params)["data"])
     if frame_format == "png":
         return page.screenshot(type="png")
-    return page.screenshot(type="jpeg", quality=92)
+    return page.screenshot(type="jpeg", quality=95)
 
 
 def _render_segment_worker(task):
@@ -490,7 +581,7 @@ def _render_segment_worker(task):
                     [
                         "ffmpeg", "-v", "error", "-y",
                         "-f", "image2pipe", "-vcodec", codec_in, "-framerate", str(fps), "-i", "pipe:0",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
                         "-an", str(part_path),
                     ],
                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
@@ -569,7 +660,7 @@ def render(board, timeline, root, player, width, height, fps, frame_format="jpeg
                             "-f", "image2pipe", "-vcodec", codec_in, "-framerate", str(fps), "-i", "pipe:0",
                             "-i", str(master), "-i", str(root / "captions.srt"),
                             "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
                             "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-movflags", "+faststart",
                             "-metadata", f"title={board['title']}", str(root / "video.mp4"),
                         ],
@@ -759,9 +850,14 @@ def preview(args):
                 {"storyboard": board, "timeline": timeline, "width": width, "height": height},
             )
             page.evaluate("() => document.fonts.ready")
+            geometry_warnings = []
             for idx, moment in enumerate(times, start=1):
                 page.evaluate("t => (window.motionExplainer || window.animatic).seek(t, false)", moment)
-                issues = _optional_audit(page)
+                issues = list(_optional_audit(page))
+                dom_issues = _dom_geometry_preflight(page)
+                if dom_issues:
+                    geometry_warnings.append({"time": moment, "issues": dom_issues})
+                    issues.extend(dom_issues)
                 if issues:
                     audit_issues.append({"time": moment, "issues": issues})
                 frame_path = out_dir / f"preview_{idx:02d}_t{moment:06.2f}s.png"
@@ -786,7 +882,7 @@ def preview(args):
 
     cols = args.cols or (4 if height > width else 3)
     rows = math.ceil(len(frames_meta) / cols)
-    tile_w = 320 if height > width else 480
+    tile_w = 420 if height > width else 640
     contact_sheet = out_dir / "contact_sheet.png"
     with tempfile.TemporaryDirectory(prefix=".preview-", dir=out_dir) as tmp:
         tmp_dir = Path(tmp)
@@ -815,6 +911,7 @@ def preview(args):
         "reverse_seek_deterministic": reverse_ok,
         "reverse_seek_ssim": round(reverse_ssim, 5),
         "audit_issues": audit_issues,
+        "geometry_warnings": geometry_warnings,
         "errors": errors,
         "elapsed_seconds": round(time.monotonic() - t0, 2),
     }
@@ -929,7 +1026,7 @@ def main():
     prev.add_argument("storyboard", type=Path)
     prev.add_argument("--out", type=Path, required=True)
     prev.add_argument("--player", type=Path)
-    prev.add_argument("--width", type=int, default=1280)
+    prev.add_argument("--width", type=int, default=1920)
     prev.add_argument("--height", type=int, default=None)
     prev.add_argument("--fps", type=int, choices=[12, 24, 30], default=24)
     prev.add_argument("--times", type=str, default=None, help="Comma-separated timestamps in seconds")
@@ -939,7 +1036,7 @@ def main():
     make.add_argument("storyboard", type=Path)
     make.add_argument("--out", type=Path, required=True)
     make.add_argument("--player", type=Path)
-    make.add_argument("--width", type=int, default=1280)
+    make.add_argument("--width", type=int, default=1920)
     make.add_argument("--height", type=int, default=None)
     make.add_argument("--fps", type=int, choices=[12, 24, 30], default=24)
     make.add_argument("--frame-format", choices=["jpeg", "png"], default="jpeg")

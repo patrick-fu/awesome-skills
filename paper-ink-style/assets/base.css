@@ -1,10 +1,11 @@
-/* paper-ink-style · base.css v1.7.0
+/* paper-ink-style · base.css v1.8.0
    The vocabulary of Patrick Fu's personal visual language: paper-and-pencil
    engineering whiteboard (pencil-line rough cards, marker highlights, sticky
    notes and tape, hand-annotated diagrams). This is a style guide, not a
    template: take the words you need, keep the hand.
    Deliverables are single-file by default: inline this sheet in a <style>
    block and inline both LXGW WenKai Lite subsets for offline body text.
+   v1.8.0: add [data-pvl-static]/.pvl-static for settled static exports and remove forced pixelation on .pvl-doodle__canvas.
    v1.7.0: HanziPen SC for display, LXGW WenKai for body and annotations.
    v1.6.0: prioritize HanziPen SC / Hannotate SC ahead of LXGW WenKai Lite in
    --pvl-font-display for natural mixed CJK/Latin pen handwriting.
@@ -246,10 +247,18 @@ html:not([data-density="tech"]) .pvl-tech-only{display:none}
 @media (max-width:640px){.pvl-device{width:100%}}
 
 .pvl-doodle{margin:12px 0;border:2px solid var(--pvl-pencil-line);border-radius:var(--pvl-radius-rough-alt);background:#ffffff;box-shadow:var(--pvl-shadow-card);overflow:hidden}
-.pvl-doodle__canvas{display:block;width:100%;height:auto;background:#ffffff;image-rendering:pixelated;image-rendering:crisp-edges}
+.pvl-doodle__canvas{display:block;width:100%;height:auto;background:#ffffff}
+.pvl-doodle__canvas.pixelated{image-rendering:pixelated;image-rendering:crisp-edges}
 .pvl-doodle__cap{margin:0;padding:8px 12px;border-top:1.5px dashed var(--pvl-pencil-light);background:var(--pvl-surface-card);font-family:var(--pvl-font-body);font-size:13px;line-height:1.5;color:var(--pvl-muted)}
 
-/* ---------- reduced-motion global guardrail ---------- */
+/* ---------- static export & reduced-motion guardrails ---------- */
+:is(.pvl-static,[data-pvl-static]) :is(.pvl-reveal,.pvl-reveal--stamp,.pvl-reveal--tilt,.pvl-reveal--sweep,
+  .pvl-highlight:not(.pvl-highlight--band).pvl-reveal--sweep:before,
+  .pvl-blur-bridge,.pvl-slot,.pvl-wipe,.pvl-pill-morph,.pvl-impact,.pvl-beam),
+:is(.pvl-static,[data-pvl-static]):is(.pvl-reveal,.pvl-reveal--stamp,.pvl-reveal--tilt,.pvl-reveal--sweep,
+  .pvl-blur-bridge,.pvl-slot,.pvl-wipe,.pvl-pill-morph,.pvl-impact,.pvl-beam){animation:none !important}
+:is(.pvl-static,[data-pvl-static]) :is(.pvl-press,.pvl-slot[data-open],.pvl-pill-morph,.pvl-camera,.pvl-fold::details-content){transition:none !important}
+
 @media (prefers-reduced-motion:reduce){
   .pvl-reveal,.pvl-reveal--stamp,.pvl-reveal--tilt,.pvl-reveal--sweep,
   .pvl-highlight:not(.pvl-highlight--band).pvl-reveal--sweep:before,

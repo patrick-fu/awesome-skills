@@ -185,7 +185,7 @@ Build against your scene-specific player with `--player /path/to/player.html`.
 `motion_explainer.py build` writes to a new directory or one carrying
 `.motion-explainer`:
 
-- `video.mp4` (H.264 / AAC / `mov_text`, default `1280×720`, `24` fps;
+- `video.mp4` (H.264 / AAC / `mov_text`, default `1920×1080`, `24` fps;
   any even `--width`/`--height` such as `1080×1920` and `--fps 12|24|30` supported)
 - `storyboard.json`, `player.html` (self-contained offline bundle),
   `timeline.json`, `captions.srt`, `poster.png`, `manifest.json`, `audio/`,
@@ -231,8 +231,10 @@ to `preview` and `build` via `--player /path/to/player.html`. Register
 
 #### Data Passed to `load({ storyboard, timeline, width, height })`
 
-- `width`, `height`: exact pixel dimensions of the headless viewport (e.g.
-  `1280×720` landscape or `1080×1920` vertical).
+- `width`, `height`: exact pixel dimensions of the headless viewport (default
+  `1920×1080` landscape, or `1080×1920` vertical). Keep embedded `<canvas>` and
+  raster assets at full rendered pixel resolution (avoid upscaling small 1×
+  canvases).
 - `timeline`: ordered beat intervals with `{ scene, scene_id, beat, start, end,
   frames, audio_duration, narration, focus, show, audio, frame }`, where `start`
   and `end` are cumulative video seconds.

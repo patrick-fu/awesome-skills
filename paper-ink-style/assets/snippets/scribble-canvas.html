@@ -7,7 +7,7 @@
 <!--
   On-demand snippet · paper-ink-style · zero-dependency procedural MS Paint scribble canvas.
   Copy the <script id="pvl-doodle-runtime"> block only when a page uses .pvl-doodle figures;
-  ordinary reading pages stay zero-JS. Low-res pixelated canvas + shaky mouse polylines +
+  ordinary reading pages stay zero-JS. DPR-supersampled canvas + shaky mouse polylines +
   sloppy zigzag scribble fills, driven by a portable JSON op list.
 -->
 <link rel="stylesheet" href="../base.css">
@@ -165,8 +165,19 @@ ops:
 
   function render(canvas, spec) {
     if (!canvas || !spec) return;
+    const lw = Number(canvas.dataset.logicalWidth || spec.width || canvas.width || 320);
+    const lh = Number(canvas.dataset.logicalHeight || spec.height || canvas.height || 240);
+    canvas.dataset.logicalWidth = String(lw);
+    canvas.dataset.logicalHeight = String(lh);
+    const pixelated = !!spec.pixelated;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+    const rs = pixelated ? 1 : Math.min(4, Math.max(Number(spec.scale ?? 2) || 2, Math.ceil(dpr)));
+    const w = Math.round(lw * rs), h = Math.round(lh * rs);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    canvas.classList.toggle('pixelated', pixelated);
     const ctx = canvas.getContext('2d');
-    const w = canvas.width, h = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     const preset = PRESETS[spec.preset] || PRESETS.clumsy;
     const rng = makeRng(spec.seed ?? 42);
     const rand = (a, b) => a + rng() * (b - a);
@@ -234,7 +245,7 @@ ops:
         }
       }
       for (let i = 0; i < out.length - 1; i++) {
-        rawLine(out[i][0], out[i][1], out[i + 1][0], out[i + 1][1], size, color);
+        rawLine(out[i][0] * rs, out[i][1] * rs, out[i + 1][0] * rs, out[i + 1][1] * rs, size * rs, color);
       }
     }
 
@@ -339,12 +350,13 @@ ops:
           break;
         }
         case 'dot':
-          dot(op.x, op.y, op.size ?? 3, op.color || '#111111');
+          dot(op.x * rs, op.y * rs, (op.size ?? 3) * rs, op.color || '#111111');
           break;
         case 'label':
           ctx.save();
+          ctx.scale(rs, rs);
           ctx.fillStyle = op.color || '#111111';
-          ctx.font = `700 ${op.size ?? 13}px "Comic Sans MS","Chalkboard SE",monospace`;
+          ctx.font = `700 ${op.size ?? 13}px "HanziPen SC","LXGW WenKai","Comic Sans MS",sans-serif`;
           ctx.fillText(String(op.text || ''), Math.round(op.x), Math.round(op.y));
           ctx.restore();
           break;

@@ -32,19 +32,27 @@ device frames and raise it on surrounding characters for comedic contrast.
 
 ## Compose and render
 
-1. Start from the default `500×500` logical canvas. Set `width` or `height`
-   where the composition needs a different aspect ratio. Default PNG output
-   uses `scale: 2`, producing `1000×1000` from the default canvas.
-2. Layer background and shadows, opaque `solid*` bases, scribble fills or
-   hatching, outlines, and finally facial features and labels. For a sticker,
-   use `bg: "transparent"` or `--transparent` to preserve opaque whites in eyes,
-   hats, or shirts. Give the character a pose or prop tied to the content.
-3. Set `fontSize` in logical pixels for text that needs a custom size.
-   Labels default to `24` and bubbles to `20`. Sketch text under 18px uses
-   bundled WenKai Lite. Larger sketch text and the clumsy, toddler, and
-   crayon defaults use HanziPen SC W5. Set `role: "title"` or `role: "body"` to
-   choose the face regardless of size. The DSL reference covers overrides
-   and platform fallbacks.
+1. Size the logical canvas for the composition: `500×500` works well for a
+   single character or transparent sticker, while multi-panel banners or wide
+   diagrams should set larger logical `width`/`height` (for example `1000×420`)
+   rather than shrinking text into a tiny canvas. Default `scale: 2` performs
+   **true supersampled rasterization** (strokes and fonts render natively at
+   `scale×`, producing a crisp `1000×1000` PNG from `500×500`), and the browser
+   Canvas runtime automatically renders at `max(scale, devicePixelRatio)`. Set
+   `"pixelated": true` (`--pixelated`) only when retro blocky pixel art is
+   explicitly wanted.
+2. Draw concrete scenes, actions, and visual metaphors instead of cramming
+   prose into PPT-like boxes. Layer background and shadows, opaque `solid*`
+   bases, scribble fills or hatching, outlines, and finally facial features and
+   labels. For a sticker, use `bg: "transparent"` or `--transparent` to
+   preserve opaque whites in eyes, hats, or shirts. Give the character a pose
+   or prop tied to the content.
+3. Set `fontSize` in logical pixels (keep readable labels `>= 14–16px`; avoid
+   tiny sub-12px text inside small canvases). Labels default to `24` and
+   bubbles to `20`. Sketch text under 18px uses bundled WenKai Lite. Larger
+   sketch text and the clumsy, toddler, and crayon defaults use HanziPen SC W5.
+   Set `role: "title"` or `role: "body"` to choose the face regardless of size.
+   The DSL reference covers overrides and platform fallbacks.
 4. For a set of figures, render two distinct compositions first. Keep the
    chosen brush and palette across the set and let each scene's action guide
    its layout.

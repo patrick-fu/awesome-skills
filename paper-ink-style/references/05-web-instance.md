@@ -16,10 +16,10 @@ properties and classes.
   ships HanziPen SC for display. Body text uses LXGW WenKai, which macOS
   does not ship. The inline subsets preserve the reading face offline and
   avoid an unintended fallback to system Kaiti SC.
-- **Embedded media**: downscale and compress images or other binary assets to
-  fit their rendered viewport slot (for example, sizing a card or partial-width
-  image around ~600–800 px rather than embedding raw 4K sources) before
-  inlining as `data:` URIs, keeping the single HTML file lean.
+- **Embedded media**: size embedded raster assets to **~2× their rendered CSS
+  slot** for Retina sharpness (for example, a 400px card slot at ~800px, or a
+  780px full-width diagram at ~1560px) while downscaling raw 4K photos before
+  inlining as `data:` URIs so the single HTML file stays crisp and lean.
 - **Adaptive-height preview hosts**: when delivering to an auto-sizing
   embedded preview host (such as `html_preview`), avoid sizing root
   containers or main stages with viewport height units (`vh`, `dvh`, `svh`),
@@ -28,9 +28,18 @@ properties and classes.
 - **Restyling existing interactive pages**: preserve every existing status
   region, control, and data field binding; verify functional parity alongside
   the visual self-check.
-- **Screenshots**: any headless browser works. Measure the real 390px layout
-  (an iframe probe or devtools device mode): macOS headless Chrome clamps
-  windows to >= 500px, so a direct 390px screenshot reports the clamped width.
+- **Screenshots & static export**:
+  - When exporting static PNGs or article figures from HTML, render with
+    `device_scale_factor >= 2` (2×–3× recommended for Retina displays) — never
+    reuse 1× `html_preview` captures as final deliverable PNGs.
+  - Add `data-pvl-static` (or `.pvl-static`) on `<html>` or the export root so
+    `.pvl-reveal*` entrance animations settle immediately instead of capturing
+    half-transparent mid-fade frames.
+  - When recording stepped GIFs, hold each beat and the final settled frame for
+    `>= 3–5s` so readers can absorb the state.
+  - Measure the real 390px layout via an iframe probe or devtools device mode:
+    macOS headless Chrome clamps windows to >= 500px, so a direct 390px window
+    screenshot reports the clamped width.
 - **Specimens**: `assets/snippets/` and `assets/examples/` are Web specimens:
   look at them for the hand; copy structure and classes, replace content. On
   other carriers reproduce the parameters from `02-components.md` in that

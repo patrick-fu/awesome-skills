@@ -47,7 +47,7 @@ FIDELITIES: Dict[str, Dict[str, object]] = {
         "wobble": 0.19,
         "overshoot": 3.4,
         "step": 6.0,
-        "pixelated": True,
+        "pixelated": False,
     },
     "clumsy": {
         "jitter": 1.8,
@@ -56,7 +56,7 @@ FIDELITIES: Dict[str, Dict[str, object]] = {
         "wobble": 0.12,
         "overshoot": 2.2,
         "step": 6.0,
-        "pixelated": True,
+        "pixelated": False,
     },
     "sketch": {
         "jitter": 0.65,
@@ -184,6 +184,8 @@ def resolve_style(spec: Dict[str, object]) -> Dict[str, object]:
     for k in ("jitter", "slop", "spacing", "wobble", "overshoot", "step"):
         if spec.get(k) is not None:
             style[k] = float(spec[k])
+    if spec.get("pixelated") is not None:
+        style["pixelated"] = bool(spec["pixelated"])
 
     return style
 
@@ -584,11 +586,18 @@ def core_text() -> Optional[CoreText]:
 
 
 class DoodleRenderer:
-    def __init__(self, spec: Dict[str, object]) -> None:
+    def __init__(self, spec: Dict[str, object], *, render_scale: Optional[int] = None) -> None:
         self.spec = spec
         self.style = resolve_style(spec)
-        self.w = int(spec.get("width", DEFAULT_DIM))
-        self.h = int(spec.get("height", DEFAULT_DIM))
+        self.logical_w = int(spec.get("width", DEFAULT_DIM))
+        self.logical_h = int(spec.get("height", DEFAULT_DIM))
+        req_scale = max(1, int(spec.get("scale", DEFAULT_SCALE)))
+        if render_scale is not None:
+            self.render_scale = max(1, int(render_scale))
+        else:
+            self.render_scale = 1 if self.style["pixelated"] else req_scale
+        self.w = self.logical_w * self.render_scale
+        self.h = self.logical_h * self.render_scale
         self.color_mode = str(self.style["color"])
         self.transparent = bool(self.style["transparent"])
         self.rng = LcgRng(int(spec.get("seed", 42)))
@@ -762,10 +771,11 @@ class DoodleRenderer:
                         y0 + (y1 - y0) * t + drift_y + self.rng.rand(-jitter * 0.45, jitter * 0.45),
                     )
                 )
+        s = float(self.render_scale)
         total = max(1, len(out) - 1)
         for i in range(total):
             taper = (0.62 + 0.38 * math.sin((i / total) * math.pi)) if texture == "pencil" else 1.0
-            self.raw_line(out[i][0], out[i][1], out[i + 1][0], out[i + 1][1], size, col, texture, alpha * taper)
+            self.raw_line(out[i][0] * s, out[i][1] * s, out[i + 1][0] * s, out[i + 1][1] * s, size * s, col, texture, alpha * taper)
 
     def shaky_ellipse(self, op: Dict[str, object]) -> None:
         steps = int(op.get("steps", 22))
@@ -843,8 +853,9 @@ class DoodleRenderer:
                 u += max(1.6, spacing + self.rng.rand(-0.7, 0.9))
 
     def solid_round_rect(self, op: Dict[str, object]) -> None:
-        x, y, w, h = float(op["x"]), float(op["y"]), float(op["w"]), float(op["h"])
-        r = min(float(op.get("r", 8.0)), w / 2.0, h / 2.0)
+        s = float(self.render_scale)
+        x, y, w, h = float(op["x"]) * s, float(op["y"]) * s, float(op["w"]) * s, float(op["h"]) * s
+        r = min(float(op.get("r", 8.0)) * s, w / 2.0, h / 2.0)
         col = self.resolve_rgb(op.get("color", "#ffffff"), bool(op.get("accent", False)))  # type: ignore[arg-type]
         alpha = float(op.get("alpha", 1.0))
         x0 = max(0, int(math.floor(x)))
@@ -869,8 +880,9 @@ class DoodleRenderer:
                 self.set_px(px, py, col, alpha)
 
     def solid_ellipse(self, op: Dict[str, object]) -> None:
-        cx, cy = float(op["cx"]), float(op["cy"])
-        rx, ry = max(0.5, float(op["rx"])), max(0.5, float(op["ry"]))
+        s = float(self.render_scale)
+        cx, cy = float(op["cx"]) * s, float(op["cy"]) * s
+        rx, ry = max(0.5, float(op["rx"]) * s), max(0.5, float(op["ry"]) * s)
         col = self.resolve_rgb(op.get("color", "#ffffff"), bool(op.get("accent", False)))  # type: ignore[arg-type]
         alpha = float(op.get("alpha", 1.0))
         x0 = max(0, int(math.floor(cx - rx)))
@@ -888,13 +900,15 @@ class DoodleRenderer:
                     self.set_px(px, py, col, alpha)
 
     def solid_poly(self, op: Dict[str, object]) -> None:
-        pts = op["points"]
-        if not pts or len(pts) < 3:
+        raw_pts = op["points"]
+        if not raw_pts or len(raw_pts) < 3:
             return
+        s = float(self.render_scale)
+        pts = [(float(p[0]) * s, float(p[1]) * s) for p in raw_pts]
         col = self.resolve_rgb(op.get("color", "#ffffff"), bool(op.get("accent", False)))  # type: ignore[arg-type]
         alpha = float(op.get("alpha", 1.0))
-        xs = [float(p[0]) for p in pts]
-        ys = [float(p[1]) for p in pts]
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
         x0 = max(0, int(math.floor(min(xs))))
         x1 = min(self.w - 1, int(math.ceil(max(xs))))
         y0 = max(0, int(math.floor(min(ys))))
@@ -920,10 +934,11 @@ class DoodleRenderer:
             self.draw_ascii_text(text, op, x, y, align, centered, size, col, texture, alpha)
             return
 
+        s = float(self.render_scale)
         requested = label_font(op, size, self.style["fidelity"])
         name = "Menlo-Bold" if op.get("mono") else FONT_ALIASES.get(requested.lower(), (requested,))[0]
-        font = native.text_font(name, size)
-        raster = native.rasterize(text, font, x, y, align, centered, self.w, self.h) if font else None
+        font = native.text_font(name, size * s)
+        raster = native.rasterize(text, font, x * s, y * s, align, centered, self.w, self.h) if font else None
         if raster is None:
             return
         x0, y0, width, height, stride, mask = raster
@@ -957,8 +972,9 @@ class DoodleRenderer:
         for stroke in strokes:
             points = [(left + px, top + py) for px, py in stroke]
             if len(points) == 1:
+                s = float(self.render_scale)
                 px, py = points[0]
-                self.dot(px, py, pen, col, texture, alpha)
+                self.dot(px * s, py * s, pen * s, col, texture, alpha)
             else:
                 self.shaky_line(points, brush)
 
@@ -1028,9 +1044,10 @@ class DoodleRenderer:
                     ]
                     self.shaky_line(head_pts, {**op, "overshoot": 0.6})
             elif kind == "dot":
+                s = float(self.render_scale)
                 col = self.resolve_rgb(op.get("color"), bool(op.get("accent", False)))
                 self.dot(
-                    float(op["x"]), float(op["y"]), float(op.get("size", 3)), col,
+                    float(op["x"]) * s, float(op["y"]) * s, float(op.get("size", 3)) * s, col,
                     str(op.get("texture", self.style["texture"])), float(op.get("alpha", 1.0)),
                 )
             elif kind == "label":
@@ -1064,8 +1081,11 @@ class DoodleRenderer:
                     centered=True,
                 )
 
-    def to_png_bytes(self, scale: int = DEFAULT_SCALE) -> bytes:
-        scale = max(1, int(scale))
+    def to_png_bytes(self, scale: Optional[int] = None) -> bytes:
+        if scale is None:
+            scale = max(1, int(self.spec.get("scale", DEFAULT_SCALE))) if self.style["pixelated"] else 1
+        else:
+            scale = max(1, int(scale))
         out_w = self.w * scale
         out_h = self.h * scale
         bpp = 4 if self.transparent else 3
@@ -1121,7 +1141,7 @@ JS_RUNTIME_SOURCE = (
     f"  const MEDIUMS = {json.dumps(MEDIUMS)};\n"
     f"  const PRESETS = {json.dumps(PRESETS)};\n"
     f"  const NAMED = {json.dumps(NAMED_COLORS)};\n"
-    f"  const defaultDim = {DEFAULT_DIM};\n"
+    f"  const defaultDim = {DEFAULT_DIM}, defaultScale = {DEFAULT_SCALE};\n"
     f"  const labelFontSize = {LABEL_FONT_SIZE}, bubbleFontSize = {BUBBLE_FONT_SIZE};\n"
     f"  const sketchDisplayMin = {SKETCH_DISPLAY_MIN};\n"
     f"  const fontAliases = {json.dumps({alias: family for alias, (_, family) in FONT_ALIASES.items()})};\n"
@@ -1195,19 +1215,37 @@ JS_RUNTIME_SOURCE = (
     const st = { ...fid, ...med, fidelity: fName, medium: mName, color: spec.color || p.color, auto_double: !!p.auto_double, transparent: isTransparentBg(spec) };
     if (!spec.fidelity && !spec.medium) for (const k of ['jitter','slop','spacing','wobble','overshoot']) if (p[k] !== undefined) st[k] = p[k];
     for (const k of ['jitter','slop','spacing','wobble','overshoot','step']) if (spec[k] !== undefined) st[k] = Number(spec[k]);
+    if (spec.pixelated !== undefined) st.pixelated = !!spec.pixelated;
     return st;
   }
   function render(canvas, spec) {
     const st = resolveStyle(spec);
     const pendingFonts = new Set();
     canvasRenders.set(canvas, pendingFonts);
-    const width = spec.width ?? defaultDim, height = spec.height ?? defaultDim;
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
+    const lw = spec.width ?? defaultDim, lh = spec.height ?? defaultDim;
+    const baseScale = Math.max(1, Number(spec.scale ?? defaultScale) || 1);
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+    const rs = st.pixelated ? 1 : Math.min(4, Math.max(baseScale, Math.ceil(dpr)));
+    const targetW = Math.round(lw * rs), targetH = Math.round(lh * rs);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      const checkCss = canvas.isConnected && !canvas.style.width;
+      const beforeW = checkCss ? canvas.getBoundingClientRect().width : 0;
+      canvas.width = targetW;
+      canvas.height = targetH;
+      if (checkCss && beforeW > 0) {
+        const afterW = canvas.getBoundingClientRect().width;
+        if (Math.abs(afterW - beforeW) > 1) {
+          canvas.style.width = lw + 'px';
+          canvas.style.maxWidth = '100%';
+          canvas.style.height = 'auto';
+        }
+      }
+    }
     const ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     const w = canvas.width, h = canvas.height;
     canvas.classList.toggle('pixelated', !!st.pixelated);
-    if (st.pixelated) canvas.style.imageRendering = 'pixelated';
+    canvas.style.imageRendering = st.pixelated ? 'pixelated' : '';
     const rng = makeRng(spec.seed ?? 42), rand = (a, b) => a + rng() * (b - a);
     const resolveColor = (c, isAcc) => { const b = normalizeColor(c, st.ink); return (st.color === 'mono' || (st.color === 'accent' && !isAcc)) ? toMono(b) : b; };
     if (st.transparent) {
@@ -1253,6 +1291,7 @@ JS_RUNTIME_SOURCE = (
       }
 
       ctx.save();
+      ctx.scale(rs, rs);
       ctx.fillStyle = resolveColor(color, op.accent);
       ctx.globalAlpha = op.alpha ?? 1;
       ctx.font = (op.mono ? 700 : 500) + ' ' + size + 'px ' + stack;
@@ -1337,7 +1376,7 @@ JS_RUNTIME_SOURCE = (
       const tot = Math.max(1, out.length - 1);
       for (let i = 0; i < tot; i++) {
         const taper = texture === 'pencil' ? (0.62 + 0.38 * Math.sin((i / tot) * Math.PI)) : 1;
-        rawLine(out[i][0], out[i][1], out[i+1][0], out[i+1][1], size, color, texture, alpha * taper);
+        rawLine(out[i][0] * rs, out[i][1] * rs, out[i+1][0] * rs, out[i+1][1] * rs, size * rs, color, texture, alpha * taper);
       }
     }
     function scribbleFill(box, inside, op = {}, separate = false) {
@@ -1371,17 +1410,17 @@ JS_RUNTIME_SOURCE = (
     for (const op of spec.ops || []) {
       const passes = (op.double || (st.auto_double && ['rect','roundRect','ellipse','line','curve'].includes(op.op))) ? 2 : 1;
       if (op.op === 'solidRoundRect') {
-        ctx.save(); ctx.fillStyle = resolveColor(op.color || '#ffffff', op.accent); ctx.globalAlpha = op.alpha ?? 1;
+        ctx.save(); ctx.scale(rs, rs); ctx.fillStyle = resolveColor(op.color || '#ffffff', op.accent); ctx.globalAlpha = op.alpha ?? 1;
         const pts = roundRectPts(op.x, op.y, op.w, op.h, op.r ?? 8);
         ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); ctx.fill(); ctx.restore();
       }
       else if (op.op === 'solidEllipse') {
-        ctx.save(); ctx.fillStyle = resolveColor(op.color || '#ffffff', op.accent); ctx.globalAlpha = op.alpha ?? 1;
+        ctx.save(); ctx.scale(rs, rs); ctx.fillStyle = resolveColor(op.color || '#ffffff', op.accent); ctx.globalAlpha = op.alpha ?? 1;
         ctx.beginPath(); ctx.ellipse(op.cx, op.cy, Math.max(0.5, op.rx), Math.max(0.5, op.ry), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
       else if (op.op === 'solidPoly') {
         if (op.points && op.points.length >= 3) {
-          ctx.save(); ctx.fillStyle = resolveColor(op.color || '#ffffff', op.accent); ctx.globalAlpha = op.alpha ?? 1;
+          ctx.save(); ctx.scale(rs, rs); ctx.fillStyle = resolveColor(op.color || '#ffffff', op.accent); ctx.globalAlpha = op.alpha ?? 1;
           ctx.beginPath(); ctx.moveTo(op.points[0][0], op.points[0][1]); for (let i = 1; i < op.points.length; i++) ctx.lineTo(op.points[i][0], op.points[i][1]); ctx.closePath(); ctx.fill(); ctx.restore();
         }
       }
@@ -1408,7 +1447,7 @@ JS_RUNTIME_SOURCE = (
           shakyLine([[x1-Math.cos(a-0.55)*hl,y1-Math.sin(a-0.55)*hl],[x1,y1],[x1-Math.cos(a+0.55)*hl,y1-Math.sin(a+0.55)*hl]], { ...op, overshoot:0.6 });
         }
       }
-      else if (op.op === 'dot') dot(op.x, op.y, op.size ?? 3, resolveColor(op.color, op.accent), op.texture || st.texture, op.alpha ?? 1);
+      else if (op.op === 'dot') dot(op.x * rs, op.y * rs, (op.size ?? 3) * rs, resolveColor(op.color, op.accent), op.texture || st.texture, op.alpha ?? 1);
       else if (op.op === 'label') {
         const align = op.align === 'center' ? 0.5 : op.align === 'right' ? 1 : 0;
         drawText(op, op.x ?? 0, op.y ?? 0, align, op.color);
@@ -1417,7 +1456,7 @@ JS_RUNTIME_SOURCE = (
         const fill = op.fill || '#ffffff', stroke = op.color || st.ink;
         const r = op.r ?? (st.fidelity === 'sketch' ? 8 : 0);
         if (st.transparent) {
-          ctx.save(); ctx.fillStyle = resolveColor(fill, op.accent);
+          ctx.save(); ctx.scale(rs, rs); ctx.fillStyle = resolveColor(fill, op.accent);
           const bpts = roundRectPts(op.x, op.y, op.w, op.h, r);
           ctx.beginPath(); ctx.moveTo(bpts[0][0], bpts[0][1]); for (let i = 1; i < bpts.length; i++) ctx.lineTo(bpts[i][0], bpts[i][1]); ctx.closePath(); ctx.fill(); ctx.restore();
         }
@@ -1553,10 +1592,14 @@ def build_standalone_html(spec: Dict[str, object], title: str = "Clumsy Doodle")
     await drawing;
     const out = document.createElement('canvas');
     const sc = Math.max(1, Math.trunc(baseSpec.scale ?? {DEFAULT_SCALE}));
-    out.width = canvas.width * sc; out.height = canvas.height * sc;
-    const octx = out.getContext('2d');
-    octx.imageSmoothingEnabled = !canvas.classList.contains('pixelated');
-    octx.drawImage(canvas, 0, 0, out.width, out.height);
+    if (canvas.classList.contains('pixelated')) {{
+      out.width = canvas.width * sc; out.height = canvas.height * sc;
+      const octx = out.getContext('2d');
+      octx.imageSmoothingEnabled = false;
+      octx.drawImage(canvas, 0, 0, out.width, out.height);
+    }} else {{
+      await window.ClumsyDoodle.render(out, {{ ...baseSpec, seed, scale: sc }});
+    }}
     const a = document.createElement('a'); a.download = 'clumsy-doodle.png'; a.href = out.toDataURL('image/png'); a.click();
   }};
 }})();
@@ -1589,14 +1632,14 @@ def build_embed_snippet(
             notice
             + f'<script id="{safe_spec_id}" type="application/json">{spec_json}</script>\n'
             f'<canvas id="{safe_id}" data-doodle-spec="#{safe_spec_id}" width="{w}" height="{h}" '
-            f'style="display:block;max-width:100%;height:auto;{pixel_style}"></canvas>\n'
+            f'style="display:block;width:{w}px;max-width:100%;height:auto;{pixel_style}"></canvas>\n'
             f'{runtime_tag}'
             f'{mount_tag}'
         )
     return (
         notice
         + f'<canvas id="{safe_id}" width="{w}" height="{h}" '
-        f'style="display:block;max-width:100%;height:auto;{pixel_style}"></canvas>\n'
+        f'style="display:block;width:{w}px;max-width:100%;height:auto;{pixel_style}"></canvas>\n'
         f'{runtime_tag}'
         f'<script>window.ClumsyDoodle.render(document.getElementById({json.dumps(canvas_id)}), {spec_json});</script>\n'
     )
@@ -1621,7 +1664,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--color", choices=["full", "accent", "mono"], help="Override color mode.")
     parser.add_argument("--transparent", action="store_true", help="Render with a transparent outer background (RGBA8 PNG / transparent Canvas, preserving interior white).")
     parser.add_argument("--seed", type=int, help="Override random seed.")
-    parser.add_argument("--scale", type=int, help="Override integer PNG upscale factor.")
+    parser.add_argument("--scale", type=int, help="Override integer supersampling (or pixelated upscale) factor.")
+    parser.add_argument("--pixelated", action="store_true", help="Opt-in retro low-res pixel-art mode (1x raster + nearest-neighbor upscale).")
     args = parser.parse_args(argv)
 
     if not args.output and not args.html and not args.embed and not args.runtime_js:
@@ -1661,19 +1705,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         spec["seed"] = args.seed
     if args.scale is not None:
         spec["scale"] = args.scale
+    if args.pixelated:
+        spec["pixelated"] = True
 
     if args.output:
+        scale = max(1, int(spec.get("scale", DEFAULT_SCALE)))
         renderer = DoodleRenderer(spec)
         renderer.render()
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        scale = max(1, int(spec.get("scale", DEFAULT_SCALE)))
         st = renderer.style
-        out_path.write_bytes(renderer.to_png_bytes(scale=scale))
+        png_upscale = scale if st["pixelated"] else 1
+        out_path.write_bytes(renderer.to_png_bytes(scale=png_upscale))
         mode_tag = "RGBA" if renderer.transparent else "RGB"
+        out_w, out_h = renderer.w * png_upscale, renderer.h * png_upscale
+        render_tag = f"pixelated@{scale}x" if st["pixelated"] else f"supersampled@{renderer.render_scale}x"
         print(
-            f"Wrote PNG: {out_path} ({renderer.w * scale}x{renderer.h * scale} {mode_tag}, "
-            f"fidelity={st['fidelity']}, medium={st['medium']}, color={st['color']}, seed={spec.get('seed', 42)})"
+            f"Wrote PNG: {out_path} ({out_w}x{out_h} {mode_tag}, logical={renderer.logical_w}x{renderer.logical_h}, "
+            f"{render_tag}, fidelity={st['fidelity']}, medium={st['medium']}, color={st['color']}, seed={spec.get('seed', 42)})"
         )
 
     if args.html:

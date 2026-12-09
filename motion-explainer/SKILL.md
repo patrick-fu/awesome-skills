@@ -169,8 +169,8 @@ uv run --no-project "$SKILL_DIR/scripts/motion_explainer.py" doctor
 uv run --no-project "$SKILL_DIR/scripts/motion_explainer.py" validate /path/to/storyboard.json
 uv run --no-project "$SKILL_DIR/scripts/prepare_speech.py" /path/to/storyboard.json --out /path/to/artifacts/speech --provider auto
 # Fast visual iteration loop (2-4s; repeat until clean before full render):
-uv run --no-project "$SKILL_DIR/scripts/motion_explainer.py" preview /path/to/artifacts/speech/storyboard.json --player /path/to/player.html --out /path/to/artifacts/preview --width 1280 --height 720
-# Final parallel MP4 export (default 24fps, JPEG pipe; pass --width 1080 --height 1920 for 9:16):
+uv run --no-project "$SKILL_DIR/scripts/motion_explainer.py" preview /path/to/artifacts/speech/storyboard.json --player /path/to/player.html --out /path/to/artifacts/preview --width 1920 --height 1080
+# Final parallel MP4 export (default 1920x1080 Full HD, 24fps, JPEG pipe; pass --width 1080 --height 1920 for 9:16):
 uv run --no-project "$SKILL_DIR/scripts/motion_explainer.py" build /path/to/artifacts/speech/storyboard.json --player /path/to/player.html --out /path/to/artifacts/video --fps 24
 uv run --no-project "$SKILL_DIR/scripts/motion_explainer.py" verify /path/to/artifacts/video
 ```
@@ -190,11 +190,13 @@ directory to reuse cached audio offline with zero synthesis calls.
 
 ## Verification & Delivery
 
-1. **Fast visual iteration (`preview`)**: use `contact_sheet.png` to review
-   pacing and composition, then inspect full-resolution single frames before
-   editing fine text, borders, or lines (downscaled sheets can introduce false
-   artifacts). Check blank openings, connector/card overlaps, caption
-   readability, offline font rendering, and `reverse_seek_deterministic: true`.
+1. **Fast visual iteration (`preview`)**: check `audit_issues` /
+   `geometry_warnings` in `preview.json` (built-in DOM preflight flags viewport
+   clipping, caption overlaps, and low-res `<canvas>`/`<img>` assets), use
+   `contact_sheet.png` to review pacing and composition, then inspect
+   full-resolution single frames before editing fine text, borders, or lines.
+   Check blank openings, connector/card overlaps, caption readability, offline
+   font rendering, and `reverse_seek_deterministic: true`.
 2. **Technical verification (`verify`)**: run `motion_explainer.py verify`
    (full FFmpeg decode, H.264/AAC/mov_text tracks, frame count, duration,
    timeline continuity, and SRT range match).

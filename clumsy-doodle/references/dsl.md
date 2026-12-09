@@ -24,11 +24,17 @@ CLI shorthand: positional `spec.json` and `-o out.png` are standard; `--spec` /
 ```
 
 - `width` and `height` set the logical canvas in pixels and each default to
-  `500` at every fidelity. Set them explicitly when the composition needs a
-  different aspect ratio. Size the display with CSS or SVG.
-- `scale` sets integer PNG upscaling for the CLI and the HTML download button.
-  It defaults to `2`, producing a `1000×1000` PNG from the default canvas.
-  The Python CLI uses nearest-neighbor upscaling.
+  `500` at every fidelity. Use `500×500` for single stickers/characters, and
+  raise `width`/`height` directly (e.g. `1000×420` or `1200×640`) for wide
+  banners or multi-part scenes so logical `fontSize` stays `>= 14–16px`.
+- `scale` sets the integer supersampling factor for CLI PNG output, the HTML
+  download button, and the minimum browser Canvas backing scale. It defaults to
+  `2`, rendering strokes and fonts natively at `1000×1000` from a `500×500`
+  canvas (use `scale: 3` for extra-crisp Retina/print output). Browser Canvas
+  uses `min(4, max(scale, ceil(devicePixelRatio)))` automatically.
+- `pixelated`: optional boolean (default `false`; CLI `--pixelated`). When
+  `true`, renders at 1× logical pixels and uses nearest-neighbor upscaling plus
+  CSS `image-rendering: pixelated` for intentional retro pixel art.
 - `fidelity`: `"toddler"` | `"clumsy"` (default) | `"sketch"`.
 - `medium`: `"mspaint"` (default) | `"pencil"` | `"crayon"`.
 - `color`: `"full"` (default) | `"accent"` (grayscale except ops with `"accent": true`) | `"mono"` (pure grayscale).
@@ -130,7 +136,7 @@ self-contained `<svg>` render CJK titles, arrows, and cards:
 python3 scripts/render_doodle.py chef.json --transparent --scale 2 -o chef.png
 ```
 
-Then embed the base64 PNG inside your static SVG (keep `image-rendering: pixelated` and size outer SVG typography so it remains `>= 11–12px` equivalent when shrunk to a `390px` phone screen):
+Then embed the supersampled base64 PNG inside your static SVG (size outer SVG typography so it remains `>= 11–12px` equivalent when shrunk to a `390px` phone screen; add `image-rendering: pixelated` only when rendering with `--pixelated`):
 
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340">
@@ -140,10 +146,9 @@ Then embed the base64 PNG inside your static SVG (keep `image-rendering: pixelat
         font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
     角色参与画面，而不是贴在右上角当角标
   </text>
-  <!-- Pixel-crisp transparent MS Paint sticker (no JS required) -->
+  <!-- Supersampled transparent MS Paint sticker (no JS required) -->
   <image x="580" y="76" width="220" height="200"
-         href="data:image/png;base64,REPLACE_WITH_BASE64_OF_CHEF_PNG"
-         style="image-rendering: pixelated; image-rendering: crisp-edges;" />
+         href="data:image/png;base64,REPLACE_WITH_BASE64_OF_CHEF_PNG" />
 </svg>
 ```
 

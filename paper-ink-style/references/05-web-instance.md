@@ -20,18 +20,15 @@ properties and classes.
   slot** for Retina sharpness (for example, a 400px card slot at ~800px, or a
   780px full-width diagram at ~1560px) while downscaling raw 4K photos before
   inlining as `data:` URIs so the single HTML file stays crisp and lean.
-- **Adaptive-height preview hosts**: when delivering to an auto-sizing
-  embedded preview host (such as `html_preview`), avoid sizing root
-  containers or main stages with viewport height units (`vh`, `dvh`, `svh`),
-  which trigger resize feedback loops. Use natural content height or an
-  explicit pixel height instead.
+- **Content-driven height**. Let root containers and main stages grow with
+  their content. Use viewport-height units (`vh`, `dvh`, `svh`) for minimum
+  heights where needed, keeping room for the content to grow.
 - **Restyling existing interactive pages**: preserve every existing status
   region, control, and data field binding; verify functional parity alongside
   the visual self-check.
 - **Screenshots & static export**:
   - When exporting static PNGs or article figures from HTML, render with
-    `device_scale_factor >= 2` (2×–3× recommended for Retina displays) — never
-    reuse 1× `html_preview` captures as final deliverable PNGs.
+    `device_scale_factor >= 2` for Retina displays.
   - Add `data-pvl-static` (or `.pvl-static`) on `<html>` or the export root so
     `.pvl-reveal*` entrance animations settle immediately instead of capturing
     half-transparent mid-fade frames.

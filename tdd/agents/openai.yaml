@@ -1,4 +1,6 @@
 interface:
   display_name: "TDD"
-  short_description: "Develop and test behavior with minimal meaningful checks"
-  default_prompt: "Use $tdd to run a minimal test-first loop with independent expected outcomes."
+  short_description: "Prune weak unit tests and guard critical logic regressions"
+  default_prompt: "Use $tdd to prune low-value unit tests and add minimal regression guards for critical logic."
+policy:
+  allow_implicit_invocation: false

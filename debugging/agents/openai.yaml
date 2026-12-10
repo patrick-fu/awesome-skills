@@ -2,3 +2,5 @@ interface:
   display_name: "Debugging"
   short_description: "Diagnose failures with causal runtime evidence"
   default_prompt: "Use $debugging to investigate this failure and verify any requested repair against the original scenario."
+policy:
+  allow_implicit_invocation: false

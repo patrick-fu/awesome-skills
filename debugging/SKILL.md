@@ -3,6 +3,7 @@ name: debugging
 description: >-
   Diagnose bugs or performance regressions when static inspection stalls,
   attempted fixes fail, or runtime evidence needs interpretation.
+disable-model-invocation: true
 ---
 
 # Debugging
@@ -86,4 +87,6 @@ When cleanup changes executable behavior or measurement conditions, recheck
 the original scenario on the cleaned artifact. Report any unverified final
 artifact explicitly.
 Report the supported cause, relevant change, executed checks and outcomes,
-and remaining limitations. Claim resolution only to the extent verified.
+explicit cleanup confirmation (confirming zero leftover temporary
+instrumentation, scratch files, or debug processes), and remaining limitations.
+Claim resolution only to the extent verified.

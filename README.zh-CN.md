@@ -292,11 +292,10 @@ API key 两种认证模式都支持。
 
 ![Be Ambitious 效果展示](./be-ambitious/assets/showcase.zh-CN.webp)
 
-保留任务或计划的原始目标，按专家标准重新设计，争取数量级提升或大幅简化。
-删减前先测试必须保留的行为契约。遇到真实上限，就用可复现的证据确认能做到哪一步，并在此止步。
+保留原目标，追求一个看似不可能的结果。自行设定目标时，从 100 倍起步。
+从成功的结果倒推，检验让目标看起来遥不可及的假设。给出具体方案和能验证或推翻它的实验。
 
-仅在明确调用 `be-ambitious` 或说 “be ambitious” 时使用。直接给出具体的重设计方案、
-改动和验收方法。
+仅在明确调用 `be-ambitious` 或说 “be ambitious” 时使用。
 
 灵感来自 [Lauren Tan（@poteto）](https://x.com/poteto/status/2126754224843473374)、
 [Dan McAteer（DannyMac180/skills）](https://github.com/DannyMac180/skills) 和 Felix Rieseberg。

@@ -348,13 +348,12 @@ answer.
 
 ![Be Ambitious showcase](./be-ambitious/assets/showcase.webp)
 
-Redesign a task or plan to expert standards while preserving its original goal.
-Aim for an order-of-magnitude gain or radical simplification. Test the contracts
-that must hold before making cuts, and stop at the best result the evidence
-supports when a real limit is reached.
+Keep the original goal and pursue a result that seems impossible. Start at
+100× when setting the target yourself. Work backward from success and test the
+assumption that makes the target seem out of reach. Give a concrete design and
+the experiment that could prove or disprove it.
 
-Use only when explicitly invoked as `be-ambitious` or “be ambitious.” It delivers
-a concrete redesign with proposed changes and a way to verify them.
+Use only when explicitly invoked as `be-ambitious` or “be ambitious.”
 
 Inspired by [Lauren Tan (@poteto)](https://x.com/poteto/status/2126754224843473374),
 [Dan McAteer (@daniel_mac8)](https://github.com/DannyMac180/skills), and Felix Rieseberg.

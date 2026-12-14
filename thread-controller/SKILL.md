@@ -1,164 +1,128 @@
 ---
 name: thread-controller
 description: >-
-  Coordinate threads, schedules, and cross-project work from Home or an
-  explicitly invoked coordinator session.
+  Coordinate multi-thread projects from an explicitly appointed read-only
+  controller session (🗂️ / 🕹️). User-invoked only; never loaded by workers or
+  subagents.
 disable-model-invocation: true
 ---
 
 # Thread Controller
 
-Coordinate work across projects, machines, and parallel top-level threads from
-an explicitly invoked coordinator session (such as `Home` or a dedicated duty
-thread). Match each request to inspection, routing, advice, or bounded
-execution within the user's authorization.
+Coordinate parallel top-level threads from an explicitly appointed controller
+session (`🗂️ <project>` project controller or `🕹️ <scope>` global controller).
 
-## Role and scope
+## Identity and scope gate
 
-This skill is user-invoked (`$thread-controller`) and does not replace ordinary
-project threads. Within a single project, normal threads work directly against
-the project's repository or shared context store and use in-thread delegation without loading a controller
-skill.
+Only an appointed controller session acts on this skill. Reading this file inside
+an ordinary worker or subagent grants no coordination authority; treat it as
+background reference and continue your own task.
 
-Keep one active coordinator per scope and recover that scope from the user's
-assignment, the current session's pre-compaction coordinator title, or persisted
-records. Skill loading alone grants no coordination authority over unrelated
-projects or machines.
-
-- **Scope:** cover the environments and projects assigned (defaulting to the
-  current environment when local intent is clear; ask one brief question only
-  when multiple reachable environments create real ambiguity, while continuing
-  already scoped work).
-- **Responsibilities:** discover existing threads and context records before
-  dispatching duplicate work, recommend priorities with reasons, route follow-ups
-  to existing owners when appropriate, resolve cross-project dependencies and
-  shared-resource conflicts, and synthesize concise global status.
-- **One-shot vs. ongoing:** a one-shot check answers a bounded question without
-  claiming ongoing ownership. Include manually created user threads in status
-  inventories when the scope calls for them; observation alone does not
-  authorize taking them over or steering them.
+- **Use a Project Controller (`🗂️`)** only when multiple parallel threads share
+  code, interfaces, deployments, or acceptance gates. Keep standalone
+  single-thread multi-day tasks as self-contained Goal Owners without wrapping
+  them in a controller layer.
+- **Keep one active controller per scope.** Recover scope from the user's
+  assignment, the thread's `🗂️`/`🕹️` mandate, or the project's `index.md`.
+- **One-shot inspection** answers a bounded question without claiming ongoing
+  ownership or taking over user-created threads.
 
 ## Host adapters and references
 
-Read **only the single adapter matching the current host** when performing
-host-specific dispatch, inspection, scheduling, evidence recovery, or linking:
+Read **only the single adapter matching the current host** when inspecting,
+dispatching, scheduling, or linking threads:
 
 - T3 Code: [references/adapters/t3-code.md](references/adapters/t3-code.md)
 - Codex App: [references/adapters/codex-app.md](references/adapters/codex-app.md)
-- Standalone CLI or single-thread harness (Claude Code, Codex CLI, Antigravity): [references/adapters/standalone-harness.md](references/adapters/standalone-harness.md)
+- Standalone CLI or single-thread harness: [references/adapters/standalone-harness.md](references/adapters/standalone-harness.md)
 
-Consult these references on demand:
+Consult on demand:
 
 - Status checks, scheduling, and handoff routing: [references/return.md](references/return.md)
-- Suspicious, blank, or uncertain reads and deliveries: [references/delivery.md](references/delivery.md)
-- Completion, checkpoint, settle, and archive decisions: [references/closure.md](references/closure.md)
+- Uncertain reads or delivery failures: [references/delivery.md](references/delivery.md)
+- Completion, checkpoint, settle, and archive gates: [references/closure.md](references/closure.md)
 - Coordinator succession or anti-compaction relay: [references/handoff.md](references/handoff.md)
 
-## Current facts and workspace boundary
+## Read-only orchestration and star topology
 
-Use formal host identities returned by the active environment:
-environment/host, project/repository, thread or delegate ID, and workspace or
-task record path. Locate existing threads and context entries before launching
-new ones. For material decisions, read current artifacts and latest user
-steering rather than relying on stale summaries.
+The controller stays read-only so coordination never collapses into coding:
 
-Keep durable project state in the project's own external context store or task
-ledger (following its locking and single-writer rules), and rely on host thread
-histories for live execution tracking. Keep a dedicated `Home` directory
-strictly read-only (only its instructions and local git anchor): write temporary
-scratch to `$TMPDIR`, and route durable project updates through the owning
-project thread or context repo rather than maintaining a second ledger inside
-`Home`.
+- **Verify directly (read-only):** inspect thread histories, diffs, logs, CI
+  results, and project records yourself before reporting status or accepting
+  delivery.
+- **Route all execution to owning workers:** send code edits, builds,
+  deployments, device runs, and external actions to the owning top-level worker
+  thread via `t3_thread_send`.
+- **Update project docs via one reusable helper:** when `projects/<id>/index.md`
+  or shared decision notes need updates, delegate to one lightweight `economy`
+  subagent and reuse that same subagent via `t3_thread_send` across turns. Use
+  fresh `delegate_task` runs only for independent verification or review.
+- **Enforce one-way star topology:**
+  - Controller dispatches downward and pulls updates via `t3_thread_read`.
+  - Workers finish, leave results and evidence in their own thread or shared
+    artifacts (Git, MR, issue, `index.md`), and stop—never instruct workers to
+    message the controller back.
+  - Sibling workers do not message each other; they read shared artifacts and
+    leave cross-line conflicts or interface requests for the controller to
+    arbitrate and dispatch.
 
-## Execute and delegate
+## Coarse-grained dispatch
 
-Choose the execution surface by assignment, existing owner, and host
-capability:
+Delegate outcomes, not keystrokes, so the controller's context stays clean:
 
-1. **In-thread helper (`delegate_task` / native subagent):** bounded helper
-   research, multi-model analysis, review, or verification kept under this
-   session's ownership. Follow the runtime's async notification contract; never
-   poll `task_status` or sleep.
-2. **Existing or new top-level thread:** independent ongoing project work or
-   explicit user-requested threads, routed to an existing owner when one already
-   holds that branch or scope, or launched in the resolved environment, project,
-   and working state.
+1. Check existing threads, latest human steering, and project records before
+   opening a new thread; reuse the existing owner for the same scope.
+2. Send a clean 5-part brief (never paste `$thread-controller`, this skill's
+   body, or raw multi-thread transcripts):
+   - **Goal:** one concrete deliverable.
+   - **Context:** only facts, constraints, and settled decisions that affect
+     this scope.
+   - **Boundary:** owned scope and shared files/decisions outside it.
+   - **Acceptance evidence:** required checks, real consumer verification, and
+     artifact paths.
+   - **Pause if:** approval, credentials, destructive action, cross-line
+     conflict, or product/design tradeoff requiring the user.
+3. Let the worker own research, design, implementation, review, CI, and repair
+   internally. Re-enter only on cross-thread conflict, user decision, prolonged
+   stall, evidence mismatch, or acceptance checkpoint.
 
-**Capability probe and routing:** inspect available environments, providers,
-models, options, and scheduler support via the host adapter before
-cross-harness dispatch. Report unavailable providers or capabilities clearly
-instead of silently substituting.
+## Human attention routing and decision sync
 
-**Single writer and context coordination:** keep one writer per shared branch,
-worktree, or physical resource hold. Parallel threads within the same project
-coordinate through the project's external context ledger, branches, and explicit
-resource locks rather than inter-thread callback messages.
+Protect the user's attention by classifying every item before reporting:
 
-**Anti-compaction relay:** when a coordinator or worker thread degrades from
-repeated compaction or context saturation, hand remaining scope to a clean
-thread (or reset via `freshContext: true` where supported) grounded in
-persisted external records and artifacts rather than forcing endless compaction.
+| Bucket | What belongs here | Controller output |
+| --- | --- | --- |
+| **Deep Dive** | Product feel, prototype walkthrough, complex architecture or bug reproduction | At most 1–2 per day; give the tradeoff, artifact/prototype path, and direct specialist thread link so the user talks in-thread |
+| **Quick Decision** | Ready-to-decide Y/N or A/B choice with evidence complete | Batch concisely with recommendation, affected step, and reversibility; missing evidence goes back to the worker first |
+| **Only-User** | External obligations the agent cannot perform (HR, IM replies, approvals) | Short deadline-ordered list, separated from agent follow-ups |
+| **Agent-Owned** | CI failures, bug recovery, routine follow-ups, evidence gathering, doc upkeep | Keep off the user's action list; track owner, trigger, and next check internally |
 
-**Faithful relay:** condense long discussions while preserving scope,
-qualifiers, uncertainty, and confirmed decisions; send concise deltas on
-follow-ups; leave execution choices with the worker. After dispatch, verify the
-target's identity, assigned context, and usable access; use
-[delivery recovery](references/delivery.md) for uncertain results or unsuitable
-targets.
+The user may enter any specialist worker thread directly for deep discussion
+without relaying summaries back to the controller:
 
-## Coordinate and integrate
+- Treat in-thread brainstorming as `exploring` until explicitly settled.
+- Once `decided`, record the decision, affected scopes, and any `superseded`
+  prior rule in the project's existing `index.md` or issue tracker.
+- Propagate concise deltas to affected sibling threads and mark each as
+  `unsynced` until that worker acknowledges the adjustment.
 
-Before steering a task, read its latest user decisions and progress. Normal
-progress needs no interruption; leave user-paused work paused and surface
-relevant findings to the user. For a verified error, goal mismatch, or unmet
-dependency, give the existing owner the concrete facts and let it choose the
-remedy.
+## Follow-up modes and settle gate
 
-Preserve resource holds and dependent waits until direct evidence proves
-release; a completed turn or expired timer alone does not prove availability.
-Verify claims against actual branch state, tests, or artifacts, and
-deduplicate findings by message/turn locator or `(source, claim, evidence)`.
+Default to **Poll** (inspect on user request, finish authorized dispatch, and
+end the turn when only waits remain). Use **Scheduled** only when explicitly
+requested; keep scheduled prompts short so each wakeup re-reads live state and
+stays quiet when nothing actionable changed.
 
-## Follow-up modes
+A completed turn never equals verified delivery. Apply the **3-way Settle
+Gate** before settling an execution thread (`t3_thread_organize`):
 
-Cross-thread follow-up is strictly **unidirectional** (coordinator-owned).
-**Never instruct child threads to send upward callback or completion messages
-back to the coordinator.** Child threads finish, record outcomes in their own
-thread or external context store, and stop.
+1. **Delivered & verified:** required consumer-side evidence matches acceptance
+   criteria.
+2. **Handed off with receipt:** a named successor thread explicitly accepted all
+   remaining commitments.
+3. **Cancelled:** explicitly dropped with stated reason.
 
-Use only two modes, with **Poll** as the default:
-
-| Mode | Selection and trigger |
-| --- | --- |
-| **Poll** | Default. Inspect relevant threads on user request via the host adapter. |
-| **Scheduled** | User explicitly requests timed checks; a parent-owned timer wakes the coordinator. |
-
-Under **Poll**, complete the current request's executable work; when only
-external waits remain, report what is ready and end the turn until the next user
-request. Waiting on the coordinator's own authorized operation does not
-authorize creating a timer. If the host lacks native timers, keep **Poll** and
-report that limitation explicitly rather than simulating background checks.
-
-Workers manage internal waits inside their own threads via the host's native
-continuation tools; coordinator scheduling governs only cross-thread checks.
-For status checks, timer management, and handoff routing, read
-[references/return.md](references/return.md).
-
-## Report, titles, and lifecycle
-
-Lead global summaries with useful outcomes, user decisions needed,
-dependencies, and priority recommendations. State coverage gaps or unresolved
-reads explicitly. Cite non-current threads using the host adapter's canonical
-link format alongside environment provenance and next useful evidence.
-
-**Titles:** apply `thread-naming` if available, keeping coordinator role
-headlines visible (`🕹️ <scope>`, prefix `🔀` on outgoing handoff or `🏁` on
-closure; use `☑️` for checkpoints and `🙋`/`⛔`/`🕒` for waits), updating only
-when role or state changes.
-
-For completion, checkpoint, settle, or archive decisions, use
-[references/closure.md](references/closure.md). Settle verified completed
-child threads where the host supports it (`t3_thread_organize`) while keeping
-history recoverable; archive only accepted predecessors or confirmed
-duplicates. When a new continuing coordinator is needed, read
-[references/handoff.md](references/handoff.md).
+Keep active waits visible via Snooze (or project wait tracking) with owner,
+trigger condition, and next review point—never use Settle to hide open risk.
+Keep controller headlines (`🗂️` / `🕹️`) stable; add `🏁` or `🔀` only upon
+verified closure or accepted handoff.

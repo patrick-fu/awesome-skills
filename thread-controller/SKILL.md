@@ -65,6 +65,12 @@ The controller stays read-only so coordination never collapses into coding:
   - Sibling workers do not message each other; they read shared artifacts and
     leave cross-line conflicts or interface requests for the controller to
     arbitrate and dispatch.
+- **Read across projects:** controllers never use `t3_thread_send` to contact
+  each other, even for no-reply acknowledgments. Read the other project's
+  threads or documents directly, or delegate read-only verification.
+- **Hand off cross-project work through shared context:** record the request
+  for the receiving controller to pick up during its next review. Ask the user
+  to decide if the request must interrupt the other project's work immediately.
 
 ## Coarse-grained dispatch
 

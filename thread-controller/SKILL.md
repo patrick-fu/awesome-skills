@@ -62,15 +62,16 @@ The controller stays read-only so coordination never collapses into coding:
   - Workers finish, leave results and evidence in their own thread or shared
     artifacts (Git, MR, issue, `index.md`), and stop—never instruct workers to
     message the controller back.
-  - Sibling workers do not message each other; they read shared artifacts and
-    leave cross-line conflicts or interface requests for the controller to
-    arbitrate and dispatch.
+  - Keep worker receipts in their own threads or shared artifacts. Do not
+    instruct workers to send receipts to siblings. Pull cross-line conflicts
+    and interface requests from shared artifacts for arbitration.
 - **Read across projects:** controllers never use `t3_thread_send` to contact
   each other, even for no-reply acknowledgments. Read the other project's
   threads or documents directly, or delegate read-only verification.
-- **Hand off cross-project work through shared context:** record the request
-  for the receiving controller to pick up during its next review. Ask the user
-  to decide if the request must interrupt the other project's work immediately.
+- **Hand off cross-project work asynchronously through shared context:** record
+  the request for the receiving controller's next review. Never message another
+  project's workers directly. Ask the user to decide if the request must
+  interrupt the other project's work immediately.
 
 ## Coarse-grained dispatch
 
@@ -78,8 +79,8 @@ Delegate outcomes, not keystrokes, so the controller's context stays clean:
 
 1. Check existing threads, latest human steering, and project records before
    opening a new thread; reuse the existing owner for the same scope.
-2. Send a clean 5-part brief (never paste `$thread-controller`, this skill's
-   body, or raw multi-thread transcripts):
+2. Send at most one consolidated brief per worker per turn (never paste
+   `$thread-controller`, this skill's body, or raw multi-thread transcripts):
    - **Goal:** one concrete deliverable.
    - **Context:** only facts, constraints, and settled decisions that affect
      this scope.
@@ -88,9 +89,9 @@ Delegate outcomes, not keystrokes, so the controller's context stays clean:
      artifact paths.
    - **Pause if:** approval, credentials, destructive action, cross-line
      conflict, or product/design tradeoff requiring the user.
-3. Let the worker own research, design, implementation, review, CI, and repair
-   internally. Re-enter only on cross-thread conflict, user decision, prolonged
-   stall, evidence mismatch, or acceptance checkpoint.
+3. Let the worker own research, design, implementation, review, CI, and repair.
+   Leave on-track work uninterrupted. Batch follow-ups until delivery, a
+   prolonged stall, or a course correction that needs immediate action.
 
 ## Human attention routing and decision sync
 
@@ -109,15 +110,17 @@ without relaying summaries back to the controller:
 - Treat in-thread brainstorming as `exploring` until explicitly settled.
 - Once `decided`, record the decision, affected scopes, and any `superseded`
   prior rule in the project's existing `index.md` or issue tracker.
-- Propagate concise deltas to affected sibling threads and mark each as
-  `unsynced` until that worker acknowledges the adjustment.
+- Fold the decision into the next brief for each affected worker. Dispatch
+  sooner if it requires an immediate change in course. Keep it `unsynced` until
+  the worker's thread shows acknowledgment.
 
 ## Follow-up modes and settle gate
 
 Default to **Poll** (inspect on user request, finish authorized dispatch, and
 end the turn when only waits remain). Use **Scheduled** only when explicitly
-requested; keep scheduled prompts short so each wakeup re-reads live state and
-stays quiet when nothing actionable changed.
+requested. Scheduled checks inspect live state read-only. If workers are on
+track and there is no new blocker or user decision, end silently with zero
+dispatches. Never broadcast `t3_thread_send` messages just to show progress.
 
 A completed turn never equals verified delivery. Apply the **3-way Settle
 Gate** before settling an execution thread (`t3_thread_organize`):

@@ -2,10 +2,9 @@
 name: paper-ink-style
 description: >-
   Paper-and-pencil engineering-whiteboard visual system (pencil lines, marker
-  highlights, sticky notes) with progressive beat and interactive motion. Use
-  when creating or restyling HTML or UI surfaces in this style (工程白板,
-  inkboard).
-disable-model-invocation: true
+  highlights, sticky notes, progressive motion) for standalone HTML explainers
+  and whiteboard pages (工程白板, 纸墨风, inkboard). Skip ordinary product UI
+  and application pages unless this style is requested.
 ---
 
 # Paper Ink Style

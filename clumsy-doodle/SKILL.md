@@ -1,12 +1,10 @@
 ---
 name: clumsy-doodle
 description: >-
-  Zero-dependency procedural MS Paint, toddler-crayon, and pencil-sketch doodle
-  renderer (no image model). Trigger when explicitly requested for clumsy
-  illustrations, transparent character stickers, memes, photo-to-doodle
-  redraws, or hand-drawn UI sketches (小孩丑画风, 手残涂鸦, 铅笔速写,
-  Scribblification) as PNG, static SVG embeds, HTML, or embeddable JS.
-disable-model-invocation: true
+  Draw procedural MS Paint, toddler-crayon, and pencil-sketch doodles without
+  an image model — clumsy illustrations, transparent character stickers, memes,
+  photo-to-doodle redraws, or hand-drawn UI sketches (小孩丑画风, 手残涂鸦,
+  铅笔速写, Scribblification) as PNG, static SVG, HTML, or embeddable JS.
 ---
 
 # Clumsy Doodle

@@ -1,14 +1,11 @@
 ---
 name: motion-explainer
 description: >-
-  Direct narrated animated explainer videos scene by scene with bespoke
-  HTML/SVG/Canvas stage compositions, paper-and-ink engineering visuals (plus
-  opt-in alternate styles), stateless deterministic motion, word-synced
-  captions, fast keyframe preview, and offline MP4 export. Self-contained with
-  cloud Doubao 2.0, local offline Qwen3-TTS MLX, zero-key Edge TTS, or supplied
-  audio. Trigger when explicitly requested for animated video explainers of
-  concepts, code changes, or supplied material.
-disable-model-invocation: true
+  Create narrated animated explainer videos of concepts, code changes, or
+  supplied material with bespoke HTML/SVG/Canvas scenes, synced voiceover
+  (cloud Doubao 2.0, local Qwen3-TTS MLX, Edge TTS, or supplied audio),
+  captions, and MP4 export. Skip video player debugging or screen-recording
+  analysis.
 ---
 
 # Motion Explainer
@@ -52,10 +49,10 @@ snapshot and wait for user approval before running `prepare_speech.py` or
 `motion_explainer.py build`:
 
 - **Voice & TTS engine**: selected provider (`doubao`, `qwen3-mlx`, `edge`,
-  `supplied`, or `macos_say`), recommended voice ID, online vs offline status,
-  and billing/character-count notice when using a cloud API. If no speech
-  backend is configured yet, enter the [Setup Guide](references/setup.md)
-  branch first.
+  or `supplied`; `macos_say` only if the user explicitly asks for robotic
+  placeholder speech), recommended voice ID, online vs offline status, and
+  billing/character-count notice when using a cloud API. If no speech backend
+  is ready, enter the [Setup Guide](references/setup.md) branch first.
 - **Visual direction & canvas**: default **Paper-Ink Engineering Stage**
   (state the paper surface dial—`warm paper`, `dotted paper`, or `true white`—
   and any localized dark code/UI slices embedded on paper), or an explicitly
@@ -153,10 +150,16 @@ recording is allowed.
      keys and word-level timing (`WordBoundary` / `SentenceBoundary` fallback).
      Only select when the user chooses a quick zero-key online option or
      neither Doubao nor local MLX is desired.
-4. **Zero-Dependency Fallback (`supplied` / `macos_say`)**:
+4. **User-Supplied Audio (`supplied`) & Robotic Placeholder (`macos_say`)**:
    - Reuse user-supplied recordings (optionally aligned via `--align-supplied`
-     when local Qwen3 MLX runtime is installed), or fall back to macOS `say`
-     (no word timestamps).
+     when local Qwen3 MLX runtime is installed).
+   - `macos_say` is robotic system speech with no word timestamps: **never**
+     select `macos_say`, invoke raw `say`, or silently fall back to `edge` for
+     deliverables or local-only/no-upload constraints unless the user
+     explicitly asks for a robotic placeholder. If cloud engines are
+     unavailable or restricted and `qwen3-mlx` is `SETUP_REQUIRED`, stop and
+     ask the user to approve either installing `qwen3-mlx` or using `doubao` —
+     never bypass `prepare_speech.py`.
 
 ## Local Production Commands
 

@@ -276,16 +276,24 @@ def doctor():
             result["renderer_error"] = str(exc).splitlines()[0]
     doubao_ready = bool(os.environ.get("DOUBAO_APPID") and os.environ.get("DOUBAO_ACCESS_TOKEN"))
     qwen_info = manage_runtime.inspect_host()
+    qwen_ready = qwen_info["status"] == "READY"
+    result["recommended_speech_provider"] = (
+        "doubao" if doubao_ready else ("qwen3-mlx" if qwen_ready else None)
+    )
     result["speech_providers"] = {
         "doubao": {"ready": doubao_ready, "note": "Volcengine Seed-TTS 2.0 (recommended; requires DOUBAO_APPID and DOUBAO_ACCESS_TOKEN)"},
         "qwen3-mlx": {
-            "ready": qwen_info["status"] == "READY",
+            "ready": qwen_ready,
             "status": qwen_info["status"],
             "apple_silicon": qwen_info["platform"]["apple_silicon"],
             "unified_memory_gib": qwen_info["unified_memory_gib"],
         },
         "edge": {"ready": bool(result["tools"]["uv"]), "note": "Zero-key online Microsoft Edge TTS (unofficial; explicit opt-in)"},
-        "macos_say": {"ready": bool(result["tools"]["say"]), "note": "Local fallback without word timestamps"},
+        "macos_say": {
+            "ready": bool(result["tools"]["say"]),
+            "placeholder_only": True,
+            "note": "Robotic system speech without word timestamps (placeholder only; never use for final deliverables unless explicitly requested)",
+        },
     }
     result["ready"] = all(result["tools"][tool] for tool in ["ffmpeg", "ffprobe"]) and "renderer" in result
     print(json.dumps(result, ensure_ascii=False, indent=2))

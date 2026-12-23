@@ -10,9 +10,13 @@ properties and classes.
   with the existing `--pvl-*` tokens. Split into separate files or integrate
   into an existing stylesheet only when the reader asks or the host codebase
   needs it. A new reusable component joins `base.css` with a version bump.
-- **Offline fonts**: For every single-file HTML output, replace both relative
-  `@font-face` URLs with `data:font/woff2;base64,...` URIs from
-  `assets/fonts/lxgw-wenkai-lite-*.woff2` (SIL OFL, ~1.1 MB encoded). macOS
+- **Offline fonts**: For every single-file HTML output, run
+  `python3 "$SKILL_DIR/scripts/inline_base_css.py"` to emit `assets/base.css`
+  with both `assets/fonts/lxgw-wenkai-lite-*.woff2` subsets already replaced by
+  `data:font/woff2;base64,...` URIs (SIL OFL, ~1.1 MB encoded), or run
+  `python3 "$SKILL_DIR/scripts/inline_base_css.py" --patch-html page.html` to
+  inline any remaining relative font URLs in place instead of hand-writing a
+  base64 replacement script. macOS
   ships HanziPen SC for display. Body text uses LXGW WenKai, which macOS
   does not ship. The inline subsets preserve the reading face offline and
   avoid an unintended fallback to system Kaiti SC.

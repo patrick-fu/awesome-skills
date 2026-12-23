@@ -171,6 +171,8 @@ SKILL_DIR=/path/to/motion-explainer
 uv run --no-project "$SKILL_DIR/scripts/motion_explainer.py" doctor
 uv run --no-project "$SKILL_DIR/scripts/motion_explainer.py" validate /path/to/storyboard.json
 uv run --no-project "$SKILL_DIR/scripts/prepare_speech.py" /path/to/storyboard.json --out /path/to/artifacts/speech --provider auto
+# For long explainers (>3 min) needing uniform continuous pacing with Doubao while keeping preview/build/verify:
+# uv run --no-project "$SKILL_DIR/scripts/prepare_speech.py" /path/to/storyboard.json --out /path/to/artifacts/speech --provider doubao --continuous
 # Fast visual iteration loop (2-4s; repeat until clean before full render):
 uv run --no-project "$SKILL_DIR/scripts/motion_explainer.py" preview /path/to/artifacts/speech/storyboard.json --player /path/to/player.html --out /path/to/artifacts/preview --width 1920 --height 1080
 # Final parallel MP4 export (default 1920x1080 Full HD, 24fps, JPEG pipe; pass --width 1080 --height 1920 for 9:16):

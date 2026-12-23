@@ -88,7 +88,7 @@ def synthesize(text, voice, output, *, instruction=DEFAULT_INSTRUCTION, speed=1.
     words = []
     finished = False
     try:
-        with urllib.request.urlopen(request, timeout=45) as response:
+        with urllib.request.urlopen(request, timeout=120) as response:
             for line in response:
                 if not line.strip():
                     continue

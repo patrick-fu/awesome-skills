@@ -48,7 +48,10 @@ self-check at the end of `references/03-composition.md`.
    `references/motion/` (`css-beats.md` for zero-JS CSS beats;
    `interactive-stage.md` for continuous scrubbed `seek(t)` stages).
 3. Build one self-contained HTML file by default (`references/05-web-instance.md`):
-   inline `assets/base.css` in a `<style>` block, size embedded raster media to
+   emit `assets/base.css` with bundled fonts already base64-inlined via
+   `python3 "$SKILL_DIR/scripts/inline_base_css.py"` (or fix relative font URLs
+   in an existing HTML with `--patch-html page.html`) inside a `<style>` block,
+   size embedded raster media to
    ~2× its rendered CSS slot (exporting static PNGs at `device_scale_factor >= 2`
    with `data-pvl-static`), and compose with
    `assets/snippets/`, `references/01-grammar.md`,
@@ -69,6 +72,9 @@ self-check at the end of `references/03-composition.md`.
 - `references/motion/` — progressive motion guides (`css-beats.md` for pure-CSS
   paper-ink beats, `interactive-stage.md` for continuous `seek(t)` stages).
 - `assets/base.css` — the Web instance of the vocabulary (v1.8.0).
+- `scripts/inline_base_css.py` — outputs `assets/base.css` with both WenKai Lite
+  fonts already inlined as `data:font/woff2;base64` URIs (or `--patch-html` to
+  inline relative font URLs in place).
 - `assets/fonts/` — LXGW WenKai Lite subsets (SIL OFL). Inline both in single-file
   HTML for body text. Use HanziPen SC for display, LXGW WenKai for reading
   and annotations, system sans for dense scan and device frames, and mono for

@@ -22,6 +22,7 @@ import sys
 import tempfile
 import unicodedata
 import uuid
+import wave
 
 import manage_runtime
 from motion_explainer import (
@@ -31,6 +32,7 @@ import volcengine_tts
 
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
+CONTINUOUS_MAX_CHARS = 300
 
 QWEN3_DEFAULT_VOICES = {
     "zh": "serena",
@@ -207,6 +209,127 @@ def validate_audio_words(path: Path, words: list[dict]) -> None:
         raise ValueError(f"{path.name}: word timing exceeds audio duration")
 
 
+def partition_continuous_words(spokens: list[str], raw_words: list[dict]) -> list[list[dict]]:
+    validate_word_times(raw_words, "speech")
+    usable = [word for word in raw_words if normalized(word["text"])]
+    expected = "".join(normalized(text) for text in spokens)
+    actual = normalized("".join(word["text"] for word in usable))
+    if actual != expected:
+        raise ValueError("Returned continuous word text differs from narration; inspect the saved audio and word times")
+    queue = [
+        (normalized(word["text"]), word["text"], float(word["start"]), float(word["end"]))
+        for word in usable
+    ]
+    pos = 0
+    partitioned: list[list[dict]] = []
+    for spoken in spokens:
+        need = len(normalized(spoken))
+        if need == 0:
+            raise ValueError("Continuous narration beat has no alignable words")
+        beat_words: list[dict] = []
+        while need > 0:
+            norm_tok, raw_tok, start, end = queue[pos]
+            if len(norm_tok) <= need:
+                beat_words.append({"text": raw_tok, "start": start, "end": end})
+                need -= len(norm_tok)
+                pos += 1
+            else:
+                split_t = start + (end - start) * (need / len(norm_tok))
+                beat_words.append({"text": norm_tok[:need], "start": start, "end": split_t})
+                queue[pos] = (norm_tok[need:], norm_tok[need:], split_t, end)
+                need = 0
+        partitioned.append(beat_words)
+    return partitioned
+
+
+def slice_wav_and_words(
+    master_wav: Path,
+    beat_words_list: list[list[dict]],
+    targets: list[tuple[str, Path, Path]],
+) -> None:
+    with wave.open(str(master_wav), "rb") as src:
+        nchannels = src.getnchannels()
+        sampwidth = src.getsampwidth()
+        framerate = src.getframerate()
+        nframes = src.getnframes()
+        raw_frames = src.readframes(nframes)
+    if nframes <= 0 or framerate <= 0:
+        raise ValueError(f"{master_wav.name}: synthesized continuous audio is empty")
+    frame_bytes = nchannels * sampwidth
+    total_duration = nframes / framerate
+
+    cuts = [0.0]
+    for index in range(len(beat_words_list) - 1):
+        prev_end = beat_words_list[index][-1]["end"]
+        next_start = beat_words_list[index + 1][0]["start"]
+        mid = (prev_end + next_start) / 2.0 if next_start >= prev_end else prev_end
+        cuts.append(max(cuts[-1], min(total_duration, mid)))
+    cuts.append(total_duration)
+
+    count = len(beat_words_list)
+    frame_cuts = [0] + [min(nframes, max(0, round(t * framerate))) for t in cuts[1:-1]] + [nframes]
+    if nframes >= count:
+        for index in range(1, count):
+            min_frame = frame_cuts[index - 1] + 1
+            max_frame = nframes - (count - index)
+            frame_cuts[index] = max(min_frame, min(frame_cuts[index], max_frame))
+
+    for index, ((spoken_text, audio_path, timing_path), beat_words) in enumerate(zip(targets, beat_words_list)):
+        f0, f1 = frame_cuts[index], frame_cuts[index + 1]
+        if f1 <= f0:
+            f0 = max(0, min(f0, nframes - 1))
+            f1 = min(nframes, f0 + 1)
+        audio_path.parent.mkdir(parents=True, exist_ok=True)
+        temp_wav = audio_path.with_name(f".{audio_path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            with wave.open(str(temp_wav), "wb") as dst:
+                dst.setnchannels(nchannels)
+                dst.setsampwidth(sampwidth)
+                dst.setframerate(framerate)
+                dst.writeframes(raw_frames[f0 * frame_bytes : f1 * frame_bytes])
+            temp_wav.replace(audio_path)
+        finally:
+            temp_wav.unlink(missing_ok=True)
+
+        actual_start = f0 / framerate
+        actual_dur = (f1 - f0) / framerate
+        shifted: list[dict] = []
+        for word in beat_words:
+            start = round(max(0.0, min(actual_dur, word["start"] - actual_start)), 4)
+            end = round(max(start, min(actual_dur, word["end"] - actual_start)), 4)
+            if shifted and start < shifted[-1]["start"]:
+                start = shifted[-1]["start"]
+                end = max(start, end)
+            shifted.append({"text": word["text"], "start": start, "end": end})
+        write_json(timing_path, {"text": spoken_text, "words": shifted})
+
+
+def group_continuous_jobs(entries: list[dict], max_chars: int) -> list[list[int]]:
+    groups: list[list[int]] = []
+    current: list[int] = []
+    current_key: tuple | None = None
+    current_chars = 0
+    for idx, entry in enumerate(entries):
+        if entry["supplied"] is not None:
+            if current:
+                groups.append(current)
+                current, current_key, current_chars = [], None, 0
+            continue
+        req = entry["request"]
+        spoken = req.get("spoken_narration", req["text"])
+        key = (req["speed"], req.get("instruction"))
+        extra = len(spoken) + (1 if current else 0)
+        if current and (key != current_key or current_chars + extra > max_chars):
+            groups.append(current)
+            current, current_key, current_chars = [], None, 0
+        current.append(idx)
+        current_key = key
+        current_chars += len(spoken) + (1 if len(current) > 1 else 0)
+    if current:
+        groups.append(current)
+    return groups
+
+
 def owned_speech_dir(output: Path) -> bool:
     for name, expected in [
         (".motion-explainer-speech", "motion-explainer-speech-v1\n"),
@@ -287,7 +410,10 @@ def run_qwen3_mlx_batch(runtime: dict, mode: str, jobs: list[dict]) -> None:
 
 def prepare(source: Path, output: Path, *, provider: str | None = None,
             voice_override: str | None = None, language_override: str | None = None,
-            align_supplied: bool = False) -> dict:
+            align_supplied: bool = False, continuous: bool = False,
+            continuous_max_chars: int = CONTINUOUS_MAX_CHARS) -> dict:
+    if type(continuous_max_chars) is not int or continuous_max_chars <= 0:
+        raise ValueError("continuous_max_chars must be a positive integer")
     source, output = source.resolve(), output.resolve()
     board = read_storyboard(source)
     if language_override:
@@ -309,6 +435,9 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
     resolve_qwen_runtime = cache(manage_runtime.resolve_ready_runtime)
     resolved_provider = resolve_provider(provider, board, all_supplied, session, resolve_qwen_runtime)
     board["speech_provider"] = resolved_provider
+    effective_continuous = continuous or bool(session_exists and session.get("synthesis_mode") == "continuous")
+    if effective_continuous and (all_supplied or resolved_provider != "doubao"):
+        raise ValueError("--continuous is currently supported only with provider 'doubao'")
 
     if voice_override:
         board["voice"] = voice_override
@@ -430,14 +559,46 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
             audio = output / f"{name}{supplied.suffix if supplied else '.wav'}"
             timing = output / f"{name}.words.json"
             record = output / f"{name}.request.json"
-            present = [path.exists() for path in [audio, timing, record]]
-            if any(present):
-                if not all(present):
-                    raise ValueError(f"{name}: incomplete speech cache; inspect it and choose a new output directory")
-                saved = json.loads(record.read_text(encoding="utf-8"))
-                if not isinstance(saved, dict) or saved.get("request") != request or saved.get("audio_sha256") != digest(audio) or saved.get("timing_sha256") != digest(timing):
-                    raise ValueError(f"{name}: speech settings or cached files changed; use a new output directory")
-            jobs.append((beat, supplied, request, audio, timing, record, all(present), ranges))
+            jobs.append({
+                "name": name,
+                "beat": beat,
+                "supplied": supplied,
+                "request": request,
+                "audio": audio,
+                "timing": timing,
+                "record": record,
+                "ranges": ranges,
+                "seamless_next": False,
+            })
+
+    continuous_groups: list[list[int]] = []
+    if effective_continuous:
+        continuous_groups = group_continuous_jobs(jobs, continuous_max_chars)
+        for chunk_index, group in enumerate(continuous_groups):
+            for pos, job_index in enumerate(group):
+                req = jobs[job_index]["request"]
+                req["synthesis_mode"] = "continuous"
+                req["continuous_chunk"] = chunk_index
+                req["continuous_max_chars"] = continuous_max_chars
+                jobs[job_index]["seamless_next"] = len(group) > 1 and pos < len(group) - 1
+
+    checked_jobs = []
+    for entry in jobs:
+        name, audio, timing, record, request = (
+            entry["name"], entry["audio"], entry["timing"], entry["record"], entry["request"],
+        )
+        present = [path.exists() for path in [audio, timing, record]]
+        if any(present):
+            if not all(present):
+                raise ValueError(f"{name}: incomplete speech cache; inspect it and choose a new output directory")
+            saved = json.loads(record.read_text(encoding="utf-8"))
+            if not isinstance(saved, dict) or saved.get("request") != request or saved.get("audio_sha256") != digest(audio) or saved.get("timing_sha256") != digest(timing):
+                raise ValueError(f"{name}: speech settings or cached files changed; use a new output directory")
+        checked_jobs.append((
+            entry["beat"], entry["supplied"], request, audio, timing, record,
+            all(present), entry["ranges"], entry["seamless_next"],
+        ))
+    jobs = checked_jobs
 
     sequence = [{"audio": job[3].name, "request": job[2]} for job in jobs]
     fingerprint = hashlib.sha256(json.dumps(sequence, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
@@ -467,13 +628,15 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
         session_payload = {"version": 1, "provider": resolved_provider, "request_sha256": fingerprint}
         if section_id is not None:
             session_payload["section_id"] = section_id
+        if effective_continuous:
+            session_payload["synthesis_mode"] = "continuous"
         with session_path.open("x", encoding="utf-8") as stream:
             json.dump(session_payload, stream, ensure_ascii=False, indent=2)
             stream.write("\n")
 
     synthesized = 0
     # Copy any uncached supplied audio first
-    for beat, supplied, request, audio, timing, record, cached, _ in jobs:
+    for beat, supplied, request, audio, timing, record, cached, _, _ in jobs:
         if cached or not supplied:
             continue
         shutil.copyfile(supplied, audio)
@@ -484,14 +647,51 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
     # Run provider synthesis for pending generated beats
     if pending_generated:
         if resolved_provider == "doubao":
-            for _, _, request, audio, timing, record, _, _ in pending_generated:
-                volcengine_tts.synthesize(
-                    request.get("spoken_narration", request["text"]), board["voice"], audio,
-                    instruction=request["instruction"], speed=request["speed"],
-                    timestamps=timing, audio_format="wav", section_id=section_id,
-                )
-                synthesized += 1
-                write_json(record, {"request": request, "audio_sha256": digest(audio), "timing_sha256": digest(timing)})
+            if effective_continuous:
+                chunk_map: dict[int, list] = {}
+                for item in pending_generated:
+                    chunk_map.setdefault(item[2]["continuous_chunk"], []).append(item)
+                for chunk_idx in sorted(chunk_map):
+                    chunk = chunk_map[chunk_idx]
+                    if len(chunk) == 1:
+                        _, _, request, audio, timing, record, _, _, _ = chunk[0]
+                        volcengine_tts.synthesize(
+                            request.get("spoken_narration", request["text"]), board["voice"], audio,
+                            instruction=request["instruction"], speed=request["speed"],
+                            timestamps=timing, audio_format="wav", section_id=section_id,
+                        )
+                        synthesized += 1
+                        write_json(record, {"request": request, "audio_sha256": digest(audio), "timing_sha256": digest(timing)})
+                    else:
+                        spokens = [item[2].get("spoken_narration", item[2]["text"]) for item in chunk]
+                        first_req = chunk[0][2]
+                        with tempfile.TemporaryDirectory(prefix=".continuous-doubao-", dir=output) as tmp:
+                            master_wav = Path(tmp) / "master.wav"
+                            master_timing = Path(tmp) / "master.words.json"
+                            volcengine_tts.synthesize(
+                                "\n".join(spokens), board["voice"], master_wav,
+                                instruction=first_req["instruction"], speed=first_req["speed"],
+                                timestamps=master_timing, audio_format="wav", section_id=section_id,
+                            )
+                            raw_data = json.loads(master_timing.read_text(encoding="utf-8"))
+                            beat_words_list = partition_continuous_words(spokens, raw_data["words"])
+                            targets = [
+                                (spoken, item[3], item[4])
+                                for spoken, item in zip(spokens, chunk)
+                            ]
+                            slice_wav_and_words(master_wav, beat_words_list, targets)
+                        for _, _, request, audio, timing, record, _, _, _ in chunk:
+                            synthesized += 1
+                            write_json(record, {"request": request, "audio_sha256": digest(audio), "timing_sha256": digest(timing)})
+            else:
+                for _, _, request, audio, timing, record, _, _, _ in pending_generated:
+                    volcengine_tts.synthesize(
+                        request.get("spoken_narration", request["text"]), board["voice"], audio,
+                        instruction=request["instruction"], speed=request["speed"],
+                        timestamps=timing, audio_format="wav", section_id=section_id,
+                    )
+                    synthesized += 1
+                    write_json(record, {"request": request, "audio_sha256": digest(audio), "timing_sha256": digest(timing)})
         elif resolved_provider == "qwen3-mlx":
             tts_batch = [
                 {
@@ -504,7 +704,7 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
                     "anchor_ref_text": request.get("anchor_ref_text"),
                     "output": str(audio),
                 }
-                for _, _, request, audio, _, _, _, _ in pending_generated
+                for _, _, request, audio, _, _, _, _, _ in pending_generated
             ]
             run_qwen3_mlx_batch(qwen_runtime, "tts", tts_batch)
             align_batch = [
@@ -514,14 +714,14 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
                     "language": language,
                     "timestamps": str(timing),
                 }
-                for _, _, request, audio, timing, _, _, _ in pending_generated
+                for _, _, request, audio, timing, _, _, _, _ in pending_generated
             ]
             run_qwen3_mlx_batch(qwen_runtime, "align", align_batch)
-            for _, _, request, audio, timing, record, _, _ in pending_generated:
+            for _, _, request, audio, timing, record, _, _, _ in pending_generated:
                 synthesized += 1
                 write_json(record, {"request": request, "audio_sha256": digest(audio), "timing_sha256": digest(timing)})
         elif resolved_provider == "edge":
-            for _, _, request, audio, timing, record, _, _ in pending_generated:
+            for _, _, request, audio, timing, record, _, _, _ in pending_generated:
                 run_edge_tts(
                     request.get("spoken_narration", request["text"]), board["voice"],
                     language, request["speed"], audio, timing,
@@ -535,15 +735,15 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
         align_batch = [
             {"audio": str(audio), "text": request.get("spoken_narration", request["text"]),
              "language": language, "timestamps": str(timing)}
-            for _, _, request, audio, timing, _, _, _ in pending_supplied_align
+            for _, _, request, audio, timing, _, _, _, _ in pending_supplied_align
         ]
         run_qwen3_mlx_batch(qwen_runtime, "align", align_batch)
-        for _, _, request, audio, timing, record, _, _ in pending_supplied_align:
+        for _, _, request, audio, timing, record, _, _, _ in pending_supplied_align:
             write_json(record, {"request": request, "audio_sha256": digest(audio), "timing_sha256": digest(timing)})
 
     result = copy.deepcopy(board)
     prepared = [beat for scene in result["scenes"] for beat in scene["beats"]]
-    for target, (beat, _, request, audio, timing, _, _, ranges) in zip(prepared, jobs):
+    for target, (beat, _, request, audio, timing, _, _, ranges, seamless_next) in zip(prepared, jobs):
         data = json.loads(timing.read_text(encoding="utf-8"))
         supplied_words = request["provider"] == "supplied"
         expected = request["text"] if supplied_words else request.get("spoken_narration", request["text"])
@@ -553,6 +753,8 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
         words, mapping = project_words(spans, data["words"])
         validate_audio_words(audio, words)
         target.update(audio=audio.name, words=words)
+        if seamless_next and "pause_ms" not in beat:
+            target["pause_ms"] = 0
         if "anchors" in beat:
             target["cues"] = make_cues(mapping, ranges)
 
@@ -567,6 +769,7 @@ def prepare(source: Path, output: Path, *, provider: str | None = None,
         "beats": len(jobs),
         "synthesized": synthesized,
         "reused": len(jobs) - synthesized,
+        **({"synthesis_mode": "continuous", "continuous_chunks": len(continuous_groups)} if effective_continuous else {}),
         **({"tts_mode": qwen_settings.get("tts_mode")} if resolved_provider == "qwen3-mlx" else {}),
     }
 
@@ -579,6 +782,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--voice", help="Override storyboard voice ID")
     parser.add_argument("--language", help="Override storyboard BCP-47 language code (e.g. zh-CN, en-US)")
     parser.add_argument("--align-supplied", action="store_true", help="Run local Qwen3-ForcedAligner on supplied audio without words")
+    parser.add_argument(
+        "--continuous",
+        action="store_true",
+        help="Synthesize consecutive Doubao beats in continuous chunks and slice into per-beat WAVs for uniform long-form pacing",
+    )
     args = parser.parse_args(argv)
     try:
         print(json.dumps(
@@ -588,6 +796,7 @@ def main(argv: list[str] | None = None) -> int:
                 voice_override=args.voice,
                 language_override=args.language,
                 align_supplied=args.align_supplied,
+                continuous=args.continuous,
             ),
             ensure_ascii=False,
         ))

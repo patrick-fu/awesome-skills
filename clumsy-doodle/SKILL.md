@@ -53,7 +53,9 @@ device frames and raise it on surrounding characters for comedic contrast.
    The DSL reference covers overrides and platform fallbacks.
 4. For a set of figures, render two distinct compositions first. Keep the
    chosen brush and palette across the set and let each scene's action guide
-   its layout.
+   its layout. For large batches (`> 8` figures), split into parallel groups of
+   6–8 and verify each figure at target canvas size rather than generating
+   dozens in one pass.
 5. Inspect at the actual display size. Check legibility, recognizable
    silhouettes, and opaque interiors on transparent stickers. For a photo
    redraw, compare the source and output side by side.

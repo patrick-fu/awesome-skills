@@ -124,6 +124,13 @@ generated `cues` (stripping only `occurrence` and writing authoritative `word`,
 `start`, `end`), taking effect at the first video frame reaching `start`
 (`~33.3 ms` at 30 fps).
 
+For long explainers that need uniform continuous pacing across consecutive
+Doubao beats without bypassing `preview`/`build`/`verify`, pass `--continuous`:
+`prepare_speech.py` synthesizes contiguous beats in continuous chunks, slices
+them back into per-beat `.wav` and aligned `words` at inter-beat breath
+midpoints, and defaults unconfigured inter-beat `pause_ms` to `0` (honoring
+explicit `pause_ms`).
+
 `prepare_speech.py` writes `speech/storyboard.json` along with per-beat `.wav`,
 `.words.json`, `.request.json`, and `speech-session.json`:
 
